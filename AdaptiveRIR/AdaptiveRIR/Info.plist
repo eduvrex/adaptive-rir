@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Adaptive RIR reads your heart rate during a workout so it can show it live and save it with the session.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Adaptive RIR saves each finished session to Apple Health as a strength-training workout.</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>SupabaseURL</key>
+	<string></string>
+	<key>SupabaseAnonKey</key>
+	<string></string>
+	<key>UIBackgroundModes</key>
+	<array/>
+</dict>
+</plist>

@@ -1,0 +1,41 @@
+# macOS
+.DS_Store
+
+# Xcode user state
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+
+# Build output
+DerivedData/
+.deriveddata/
+.deriveddata-*/
+build/
+*.xcresult
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Swift Package Manager
+.build/
+.swiftpm/
+.swift-module-cache/
+.tmp-swift-cache/
+
+# Secrets and local config
+.env
+.env.*
+
+# Local tooling
+.claude/
+.codex/
+output/
+tmp/
+
+# Lift Lab experiment build products (see docs/experiments/README.md)
+docs/experiments/lift-lab.html
+docs/experiments/zanatomy-figure.glb
+docs/experiments/out/
+docs/experiments/zrepo/
+docs/experiments/.venv/

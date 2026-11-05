@@ -1,0 +1,913 @@
+<title>Barbell Lift Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+  /* Layout: one full-height stage; lift tabs across the top, a control rail that docks right on wide screens and at the bottom on phones. */
+  :root {
+    --bg: #0e0f12; --panel: #17191e; --panel-2: #1f2229; --line: #2a2e37;
+    --fg: #e9eaee; --muted: #8f95a3; --accent: #ff7a3d; --effort: #9b7bff; --good: #34d399; --warn: #ff5c5f;
+    --skin: #5e5c59; --surface: #878b90; --active: #ff2a1e;
+    --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-data: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+      --bg: #f3f2ee; --panel: #ffffff; --panel-2: #ebe9e3; --line: #d8d5cc;
+      --fg: #16171a; --muted: #5d6270; --accent: #e8651f; --effort: #6a55e6; --good: #1f9d6c; --warn: #d94246;
+      --skin: #cfcac0; --surface: #c4c8cd; --active: #e0342a;
+      color-scheme: light;
+    }
+  }
+  :root[data-theme="light"] {
+    --bg: #f3f2ee; --panel: #ffffff; --panel-2: #ebe9e3; --line: #d8d5cc;
+    --fg: #16171a; --muted: #5d6270; --accent: #e8651f; --effort: #6a55e6; --good: #1f9d6c; --warn: #d94246;
+    --skin: #cfcac0; --surface: #c4c8cd; --active: #e0342a;
+    color-scheme: light;
+  }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-ui); overflow: hidden; }
+  .app { height: 100%; display: grid; grid-template-rows: auto 1fr; grid-template-columns: 1fr 300px;
+         grid-template-areas: "tabs tabs" "stage rail"; }
+  header { grid-area: tabs; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+           padding-block: 10px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+           border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 15px; font-weight: 600; margin: 0 8px 0 0; letter-spacing: .01em; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tab { border: 1px solid var(--line); background: var(--panel-2); color: var(--fg); border-radius: 999px;
+         padding: 7px 14px; font: 500 13px var(--font-ui); cursor: pointer; }
+  .tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .tab:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--effort); outline-offset: 2px; }
+  .stage { grid-area: stage; position: relative; min-width: 0; min-height: 0; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  .readout { position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); bottom: 12px; display: grid; gap: 4px;
+             font: 12px/1.4 var(--font-data); color: var(--muted); background: color-mix(in srgb, var(--panel) 82%, transparent);
+             padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); font-variant-numeric: tabular-nums; max-width: calc(100% - 24px); }
+  .readout b { color: var(--fg); font-weight: 500; }
+  .loading { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 13px; color: var(--muted);
+             background: var(--panel); border: 1px solid var(--line); padding: 10px 14px; border-radius: 10px; }
+  .title { position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); top: 10px; padding: 10px 14px; border-radius: 12px;
+           background: color-mix(in srgb, var(--panel) 82%, transparent); border: 1px solid var(--line); pointer-events: none; max-width: min(420px, calc(100% - 24px)); }
+  .title h2 { margin: 0 0 3px; font-size: 15px; font-weight: 600; letter-spacing: .01em; }
+  .title p { margin: 0; font-size: 12px; color: var(--muted); }
+  .title p b { color: var(--active); font-weight: 500; }
+  .hint { position: absolute; right: max(12px, env(safe-area-inset-right, 0px)); bottom: 12px; font-size: 11px; color: var(--muted); }
+  .rail { grid-area: rail; border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; min-height: 0;
+          padding-block: 14px; padding-left: 16px; padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 16px; align-content: start; }
+  .group { display: grid; gap: 8px; }
+  .label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  button.ctl { border: 1px solid var(--line); background: var(--panel-2); color: var(--fg); border-radius: 10px; padding: 9px 12px;
+               font: 500 13px var(--font-ui); cursor: pointer; }
+  button.ctl.primary { background: var(--accent); border-color: var(--accent); color: #fff; min-width: 92px; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .val { font: 12px var(--font-data); color: var(--muted); min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+  label.tog { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+  label.tog input { accent-color: var(--accent); width: 16px; height: 16px; }
+  .swatch { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .note { font-size: 12px; color: var(--muted); line-height: 1.45; margin: 0; }
+  .act { display: grid; gap: 5px; }
+  .act .m { display: grid; grid-template-columns: 92px 1fr 36px; align-items: center; gap: 8px; font-size: 12px; }
+  .act .bar { height: 6px; background: var(--panel-2); border-radius: 3px; overflow: hidden; }
+  .act .bar i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .15s linear; }
+  .act .v { font: 11px var(--font-data); color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+  @media (max-width: 760px) {
+    .app { grid-template-rows: auto 1fr auto; grid-template-columns: 1fr; grid-template-areas: "tabs" "stage" "rail"; }
+    .rail { border-left: 0; border-top: 1px solid var(--line); max-height: 42vh; padding-left: max(16px, env(safe-area-inset-left, 0px)); }
+    .hint { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { .act .bar i { transition: none; } }
+</style>
+
+<div class="app">
+  <header>
+    <h1>Barbell Lift Lab</h1>
+    <div class="tabs" role="tablist" aria-label="Lift">
+      <button class="tab" role="tab" data-lift="squat" aria-selected="true">Back squat</button>
+      <button class="tab" role="tab" data-lift="bench" aria-selected="false">Bench press</button>
+      <button class="tab" role="tab" data-lift="deadlift" aria-selected="false">Deadlift</button>
+      <button class="tab" role="tab" data-lift="ohp" aria-selected="false">Overhead press</button>
+    </div>
+  </header>
+
+  <div class="stage">
+    <canvas id="view" aria-label="3D figure performing the selected lift"></canvas>
+    <div class="hint">Drag to orbit · scroll or pinch to zoom · space to pause</div>
+    <div class="loading" id="loading">Loading avatar…</div>
+    <div class="title" aria-live="polite"><h2 id="titleName">Barbell Back Squat</h2><p id="titleTarget"></p></div>
+    <div class="readout" id="readout" aria-live="off">
+      <div><b id="rStage">Descent</b> · <b id="rPhase">0%</b> · bar <b id="rBarY">0 cm</b> · <b id="rSpeed">0.00 m/s</b></div>
+      <div>bar vs mid-foot <b id="rBarZ">0 cm</b> · COM vs mid-foot <b id="rCom">0 cm</b></div>
+      <div>knee <b id="rKnee">0°</b> · hip <b id="rHip">0°</b> · trunk <b id="rTorso">0°</b></div>
+    </div>
+  </div>
+
+  <aside class="rail">
+    <div class="group">
+      <div class="label">Playback</div>
+      <div class="row">
+        <button class="ctl primary" id="play" aria-pressed="true">Pause</button>
+        <button class="ctl" id="step" title="Advance one twentieth of a rep">Step</button>
+        <button class="ctl" id="reset">Reset</button>
+      </div>
+      <div class="row"><span class="label" style="text-transform:none;letter-spacing:0">Speed</span><span class="val" id="speedVal">1.0×</span></div>
+      <input type="range" id="speed" min="0.25" max="2" step="0.05" value="1" aria-label="Playback speed">
+      <div class="row"><span class="label" style="text-transform:none;letter-spacing:0">Rep position</span><span class="val" id="phaseVal">0%</span></div>
+      <input type="range" id="phase" min="0" max="1000" step="1" value="0" aria-label="Position within the rep">
+    </div>
+
+    <div class="group">
+      <div class="label">Overlays</div>
+      <label class="tog"><input type="checkbox" id="togPath" checked><span class="swatch" style="background:var(--accent)"></span>Barbell path</label>
+      <label class="tog"><input type="checkbox" id="togCom" checked><span class="swatch" style="background:var(--good)"></span>Centre of mass (body + bar)</label>
+      <label class="tog"><input type="checkbox" id="togMuscle" checked><span class="swatch" style="background:var(--effort)"></span>Muscle activation</label>
+      <label class="tog"><input type="checkbox" id="togSkin" checked><span class="swatch" style="background:var(--surface)"></span>Skin</label>
+      <label class="tog"><input type="checkbox" id="togJoints"><span class="swatch" style="background:var(--muted)"></span>Model joints (what drives the rig)</label>
+      <label class="tog"><input type="checkbox" id="togFoot" checked><span class="swatch" style="background:var(--fg)"></span>Mid-foot reference</label>
+    </div>
+
+    <div class="group">
+      <div class="label">Working muscles</div>
+      <div class="act" id="act"></div>
+    </div>
+
+    <div class="group">
+      <div class="label">Camera</div>
+      <div class="row">
+        <button class="ctl" data-cam="side">Side</button>
+        <button class="ctl" data-cam="front">Front</button>
+        <button class="ctl" data-cam="quarter">¾</button>
+        <button class="ctl" data-cam="back">Back</button>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="label">About this lift</div>
+      <p class="note" id="liftNote"></p>
+      <p class="note">Segments follow a joint chain, pelvis → spine → shoulders → elbows → wrists and pelvis → knees → ankles. Leg and trunk angles come from several keyframes per rep with smooth easing; on the squat the trunk angle is corrected each frame to keep the bar over mid-foot. Arms are solved to the bar. The figure is the muscular system from <a href="https://www.z-anatomy.com" target="_blank" rel="noopener">Z-Anatomy</a> (CC BY-SA 4.0), with its skeleton, simplified and rigged to a 30-bone armature (spine, limbs, hands and fingers), posed bone by bone from that model; each muscle is tinted by name as it activates, under a translucent skin from the same source that can be switched off. Mass split: head 7 %, trunk 43 %, each thigh 10 %, shin 6 %, upper arm 3 %, forearm 2.5 %; bar 60 kg on an 80 kg lifter.</p>
+    </div>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script type="text/plain" id="avatar-glb">__MODEL_B64__</script>
+<script>
+(function () {
+  'use strict';
+  if (typeof THREE === 'undefined' || typeof THREE.GLTFLoader === 'undefined') {
+    document.getElementById('loading').textContent = 'Three.js did not load. Check the network and reload.';
+    return;
+  }
+
+  // ---------- Body model (metres; y up; +z is the lifter's front) ----------
+  const L = { shin: .43, thigh: .45, torso: .52, neck: .07, head: .105, upper: .30, fore: .27, hand: .10, foot: .26, shoulderW: .19, hipW: .11 };
+  const PLATE = .225, BODY_KG = 80, BAR_KG = 60;
+  const MASS = { head: .07, torso: .43, upper: .03, fore: .025, thigh: .10, shin: .06 };
+
+  // Muscle tags and the display name for each.
+  const MUSCLES = { quads: 'Quads', hams: 'Hamstrings', glutes: 'Glutes', erectors: 'Spinal erectors', abs: 'Abs', calves: 'Calves',
+                    chest: 'Chest', lats: 'Lats', traps: 'Traps', delts: 'Delts', triceps: 'Triceps', biceps: 'Biceps', forearms: 'Forearms' };
+
+  // Keyframe tracks: [phase, value] pairs, phase 0…1 is one rep, looping. Angles in degrees from vertical,
+  // clockwise toward the front. 'act' is overall effort; muscle weights scale it per muscle.
+  const LIFTS = {
+    squat: {
+      name: 'Back squat', grip: .33, stance: .22, flare: .6, balance: true, seconds: 3.8, palm: [0, .3, .95], elbow: [.35, -1, -.35],
+      stages: [[0, 'Set'], [.06, 'Descent'], [.46, 'Bottom'], [.52, 'Drive'], [.6, 'Sticking point'], [.7, 'Lockout'], [.86, 'Set']],
+      tracks: {
+        shin:  [[0, 6], [.06, 6], [.18, 13], [.3, 26], [.4, 34], [.46, 36], [.52, 36], [.58, 32], [.64, 30], [.72, 20], [.8, 8], [.88, 6], [1, 6]],
+        thigh: [[0, -2], [.06, -2], [.18, -18], [.3, -48], [.4, -70], [.46, -76], [.52, -76], [.58, -60], [.64, -50], [.72, -32], [.8, -10], [.88, -2], [1, -2]],
+        torso: [[0, 2], [.06, 3], [.18, 18], [.3, 32], [.4, 39], [.46, 40], [.52, 42], [.58, 43], [.64, 40], [.72, 28], [.8, 8], [.88, 2], [1, 2]],   // corrected for balance each frame
+        act:   [[0, .15], [.06, .2], [.36, .65], [.48, .9], [.58, 1], [.68, .85], [.8, .45], [.88, .2], [1, .15]],
+      },
+      weights: { quads: 1, glutes: 1, hams: .5, erectors: .65, abs: .4, calves: .3, traps: .2 },
+      note: 'High-bar squat: hands just outside the shoulders, elbows pointing down under the bar. A controlled descent, a brief turnaround at the bottom, then a drive that slows through the sticking point just above parallel before the lockout. Knees travel forward over the toes and track outward as they bend; the trunk angle is set every frame so the bar stays over mid-foot, which is why the trunk leans most just after the turnaround.'
+    },
+    deadlift: {
+      name: 'Deadlift', grip: .21, stance: .15, flare: .55, seconds: 4.2, palm: [0, -.2, -.98], elbow: [.3, -.3, -1],
+      stages: [[0, 'Set'], [.08, 'Pull the slack'], [.14, 'Floor break'], [.24, 'Push the floor'], [.34, 'Bar past knees'], [.46, 'Lockout'], [.58, 'Lower'], [.86, 'Reset']],
+      tracks: {
+        shin:  [[0, 24], [.08, 24], [.14, 22], [.24, 15], [.34, 4], [.46, 0], [.58, 0], [.72, 2], [.8, 14], [.88, 24], [1, 24]],
+        thigh: [[0, -52], [.08, -52], [.14, -50], [.24, -44], [.34, -30], [.46, 0], [.58, 0], [.72, -28], [.8, -43], [.88, -52], [1, -52]],
+        torso: [[0, 68], [.08, 68], [.14, 66], [.24, 62], [.34, 46], [.46, 0], [.52, -1], [.58, 1], [.72, 44], [.8, 61], [.88, 68], [1, 68]],
+        act:   [[0, .45], [.08, .8], [.14, 1], [.24, 1], [.34, .9], [.46, .6], [.58, .45], [.72, .6], [.86, .45], [1, .45]],
+      },
+      weights: { hams: 1, glutes: 1, erectors: 1, lats: .7, traps: .6, forearms: .6, quads: .55, abs: .35 },
+      note: 'Conventional pull. The lifter wedges in and pulls the slack out before the bar leaves the floor, breaks the floor by pushing the legs while the back angle holds, then drives the hips through once the bar clears the knees. A hold at lockout, a hinge back down with the bar on the thighs, and a reset on the floor.'
+    },
+    ohp: {
+      name: 'Overhead press', grip: .25, stance: .17, flare: .62, seconds: 3.2, palm: [0, .6, .8], elbow: [.5, -.7, .6],
+      stages: [[0, 'Rack'], [.08, 'Drive'], [.22, 'Past the face'], [.32, 'Sticking point'], [.46, 'Lockout'], [.6, 'Lower'], [.93, 'Rack']],
+      tracks: {
+        shin:  [[0, 0], [1, 0]],
+        thigh: [[0, 0], [1, 0]],
+        torso: [[0, 3], [.08, 1], [.22, -8], [.32, -7], [.46, -2], [.54, -2], [.6, -2], [.78, -6], [.9, 3], [1, 3]],
+        barY:  [[0, .02], [.08, .05], [.22, .24], [.32, .37], [.46, .56], [.54, .585], [.6, .57], [.7, .42], [.8, .2], [.88, .06], [.93, .02], [1, .02]],   // relative to the shoulder
+        barZ:  [[0, .11], [.08, .11], [.22, .06], [.32, .035], [.46, .0], [.54, .0], [.6, .0], [.7, .03], [.8, .06], [.88, .1], [.93, .11], [1, .11]],
+        headZ: [[0, 0], [.08, -.02], [.22, -.06], [.32, -.05], [.4, -.01], [.46, .035], [.6, .035], [.7, -.02], [.8, -.05], [.88, -.03], [.93, 0], [1, 0]],
+        act:   [[0, .35], [.08, .85], [.22, 1], [.32, 1], [.46, .55], [.54, .4], [.6, .35], [.8, .55], [.9, .35], [1, .35]],
+      },
+      weights: { delts: 1, triceps: .9, traps: .55, abs: .35, erectors: .3, chest: .25 },
+      note: 'Strict press. The bar leaves the rack fast, slows at the sticking point around forehead height, then accelerates to lockout where the shoulders shrug up under it. The head moves back to clear the chin and comes through under the bar; the trunk leans back only a few degrees. A controlled lowering returns the bar to the rack.'
+    },
+    bench: {
+      name: 'Bench press', grip: .36, stance: .24, lying: true, seconds: 3.6, palm: [0, .6, .8], flare: .6, elbow: [.9, -1, -.15],
+      stages: [[0, 'Lockout'], [.06, 'Descent'], [.44, 'Chest'], [.52, 'Press'], [.62, 'Sticking point'], [.84, 'Lockout']],
+      tracks: {
+        barY:  [[0, .55], [.06, .55], [.16, .47], [.28, .31], [.38, .18], [.44, .13], [.52, .13], [.58, .21], [.64, .28], [.72, .38], [.84, .55], [1, .55]],   // relative to the shoulder
+        barZ:  [[0, .02], [.06, .02], [.16, .06], [.28, .12], [.38, .17], [.44, .18], [.52, .18], [.58, .16], [.64, .13], [.72, .1], [.84, .03], [1, .02]],
+        flare: [[0, .72], [.06, .7], [.44, .5], [.52, .52], [.68, .78], [.84, .74], [1, .72]],   // elbow position between shoulder and hand (lateral)
+        act:   [[0, .3], [.06, .3], [.4, .6], [.48, .9], [.56, 1], [.68, .95], [.84, .5], [1, .3]],
+      },
+      weights: { chest: 1, triceps: .85, delts: .7, lats: .3, forearms: .25 },
+      note: 'Flat bench. A hold at lockout, a controlled descent that slows into the lower chest, a pause on the chest, then a fast press that stalls briefly at the sticking point before the bar drifts back over the shoulders. The elbows tuck to about 45° on the way down and flare as the bar rises.'
+    }
+  };
+
+  const toRad = d => d * Math.PI / 180;
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+
+  // Looping keyframe interpolation: a monotone cubic through the keys (continuous velocity, no overshoot,
+  // flat where neighbouring keys are equal). Tangents are cached per track.
+  const tangentCache = new WeakMap();
+  function tangents(keys) {
+    const n = keys.length - 1;   // the last key repeats the first one period later
+    const d = [], m = [];
+    for (let i = 0; i < n; i++) d.push((keys[i + 1][1] - keys[i][1]) / (keys[i + 1][0] - keys[i][0]));
+    for (let i = 0; i < n; i++) {
+      const a = d[(i - 1 + n) % n], b = d[i];
+      m.push(a * b <= 0 ? 0 : (a + b) / 2);
+    }
+    for (let i = 0; i < n; i++) {   // Fritsch–Carlson limiter
+      if (d[i] === 0) { m[i] = 0; m[(i + 1) % n] = 0; continue; }
+      const a = m[i] / d[i], b = m[(i + 1) % n] / d[i], s = a * a + b * b;
+      if (s > 9) { const k = 3 / Math.sqrt(s); m[i] = k * a * d[i]; m[(i + 1) % n] = k * b * d[i]; }
+    }
+    return m;
+  }
+  function track(keys, t) {
+    const n = keys.length - 1;
+    if (n < 1) return keys[0][1];
+    let m = tangentCache.get(keys); if (!m) { m = tangents(keys); tangentCache.set(keys, m); }
+    t = ((t % 1) + 1) % 1;
+    let i = 0; while (i < n - 1 && keys[i + 1][0] <= t) i++;
+    const t0 = keys[i][0], t1 = keys[i + 1][0], y0 = keys[i][1], y1 = keys[i + 1][1], hh = t1 - t0;
+    const u = hh > 0 ? (t - t0) / hh : 0, u2 = u * u, u3 = u2 * u;
+    const m0 = m[i], m1 = m[(i + 1) % n];
+    return (2 * u3 - 3 * u2 + 1) * y0 + (u3 - 2 * u2 + u) * hh * m0 + (-2 * u3 + 3 * u2) * y1 + (u3 - u2) * hh * m1;
+  }
+  const tr = (lift, name, t, fallback = 0) => lift.tracks[name] ? track(lift.tracks[name], t) : fallback;
+
+  // 2-bone IK in the sagittal (z,y) plane; returns the elbow with the lower y.
+  function solveElbow(S, W, u, f) {
+    let dz = W.z - S.z, dy = W.y - S.y, d = Math.hypot(dz, dy);
+    const maxD = u + f - 1e-4;
+    if (d > maxD) { dz *= maxD / d; dy *= maxD / d; d = maxD; W = { z: S.z + dz, y: S.y + dy }; }
+    const a = clamp((u * u + d * d - f * f) / (2 * u * d), -1, 1);
+    const ang = Math.acos(a), base = Math.atan2(dy, dz);
+    const c1 = { z: S.z + u * Math.cos(base + ang), y: S.y + u * Math.sin(base + ang) };
+    const c2 = { z: S.z + u * Math.cos(base - ang), y: S.y + u * Math.sin(base - ang) };
+    return { elbow: c1.y < c2.y ? c1 : c2, wrist: W, flex: Math.PI - Math.acos(clamp((u * u + f * f - d * d) / (2 * u * f), -1, 1)) };
+  }
+
+  function chain(a) {
+    const J = { ankle: { z: 0, y: 0 } };
+    J.knee = { z: L.shin * Math.sin(toRad(a.shin)), y: L.shin * Math.cos(toRad(a.shin)) };
+    J.pelvis = { z: J.knee.z + L.thigh * Math.sin(toRad(a.thigh)), y: J.knee.y + L.thigh * Math.cos(toRad(a.thigh)) };
+    J.shoulder = { z: J.pelvis.z + L.torso * Math.sin(toRad(a.torso)), y: J.pelvis.y + L.torso * Math.cos(toRad(a.torso)) };
+    return J;
+  }
+
+  // Forward kinematics for a phase 0…1 → joints in the sagittal plane plus per-frame extras.
+  function solve(liftKey, phase) {
+    const lift = LIFTS[liftKey];
+    const midFootZ = L.foot * .3;   // the ankle sits about a third of the way back from the heel
+    const a = { shin: tr(lift, 'shin', phase), thigh: tr(lift, 'thigh', phase), torso: tr(lift, 'torso', phase) };
+    let J;
+
+    if (lift.lying) {
+      const benchTop = .45;
+      J = {};
+      J.shoulder = { z: -.26, y: benchTop + .11 };
+      J.pelvis = { z: J.shoulder.z + L.torso, y: J.shoulder.y - .03 };
+      J.knee = { z: J.pelvis.z + L.thigh * Math.sin(toRad(96)), y: J.pelvis.y + L.thigh * Math.cos(toRad(96)) };
+      J.ankle = { z: J.knee.z + L.shin * Math.sin(toRad(163)), y: Math.max(0, J.knee.y + L.shin * Math.cos(toRad(163))) };
+      const W = { z: J.shoulder.z + tr(lift, 'barZ', phase), y: J.shoulder.y + tr(lift, 'barY', phase) };
+      const ik = solveElbow(J.shoulder, W, L.upper, L.fore);
+      J.elbow = ik.elbow; J.wrist = ik.wrist; J.bar = { ...ik.wrist }; J.elbowFlex = ik.flex;
+      J.head = { z: J.shoulder.z - (L.neck + L.head), y: J.shoulder.y + .01 };
+      J.torsoAngle = 90; J.midFootZ = J.ankle.z;
+    } else {
+      J = chain(a);
+      if (liftKey === 'squat') {
+        // Balance: nudge the trunk until the bar sits over mid-foot (Newton steps on the trunk angle).
+        const target = midFootZ + .01;
+        for (let k = 0; k < 4; k++) {
+          const barZ = J.shoulder.z - .055;
+          const err = barZ - target;
+          const slope = L.torso * Math.cos(toRad(a.torso)) * Math.PI / 180;   // dBarZ / dTorsoDeg
+          if (Math.abs(slope) < 1e-4) break;
+          a.torso = clamp(a.torso - err / slope, -10, 60);
+          J = chain(a);
+        }
+        J.bar = { z: J.shoulder.z - .055, y: J.shoulder.y + .045 };
+        const W = { z: J.bar.z - .03, y: J.bar.y - .03 };
+        const ik = solveElbow(J.shoulder, W, L.upper, L.fore);
+        J.elbow = ik.elbow; J.wrist = ik.wrist; J.elbowFlex = ik.flex;
+      } else if (liftKey === 'deadlift') {
+        const hang = L.upper + L.fore + L.hand - .005;   // straight arms, bar at the knuckles
+        const barZ = midFootZ + .015;
+        const dz = J.shoulder.z - barZ;
+        const drop = Math.sqrt(Math.max(0, hang * hang - dz * dz));
+        J.bar = { z: barZ, y: Math.max(J.shoulder.y - drop, PLATE) };
+        const ik = solveElbow(J.shoulder, J.bar, L.upper, L.fore);
+        J.elbow = ik.elbow; J.wrist = ik.wrist; J.elbowFlex = ik.flex;
+      } else {
+        const W = { z: J.shoulder.z + tr(lift, 'barZ', phase), y: J.shoulder.y + tr(lift, 'barY', phase) };
+        const ik = solveElbow(J.shoulder, W, L.upper, L.fore);
+        J.elbow = ik.elbow; J.wrist = ik.wrist; J.bar = { ...ik.wrist }; J.elbowFlex = ik.flex;
+      }
+      const headZ = tr(lift, 'headZ', phase);
+      J.head = { z: J.shoulder.z + (L.neck + L.head) * Math.sin(toRad(a.torso * .45)) + headZ,
+                 y: J.shoulder.y + (L.neck + L.head) * Math.cos(toRad(a.torso * .45)) };
+      J.torsoAngle = a.torso; J.midFootZ = midFootZ;
+    }
+
+    // Centre of mass: segment midpoints weighted by mass fraction, plus the bar.
+    const mid = (p, q) => ({ z: (p.z + q.z) / 2, y: (p.y + q.y) / 2 });
+    const parts = [[J.head, MASS.head], [mid(J.pelvis, J.shoulder), MASS.torso], [mid(J.pelvis, J.knee), MASS.thigh * 2],
+                   [mid(J.knee, J.ankle), MASS.shin * 2], [mid(J.shoulder, J.elbow), MASS.upper * 2], [mid(J.elbow, J.wrist), MASS.fore * 2]];
+    let bz = 0, by = 0, bm = 0;
+    for (const [p, m] of parts) { bz += p.z * m; by += p.y * m; bm += m; }
+    const total = BODY_KG + BAR_KG;
+    J.com = { z: (bz / bm * BODY_KG + J.bar.z * BAR_KG) / total, y: (by / bm * BODY_KG + J.bar.y * BAR_KG) / total };
+    J.angles = a;
+    const kneeFlex = Math.abs(Math.atan2(J.knee.z - J.ankle.z, J.knee.y - J.ankle.y) - Math.atan2(J.pelvis.z - J.knee.z, J.pelvis.y - J.knee.y));
+    J.kneeSpread = .55 + .3 * clamp(kneeFlex / toRad(110), 0, 1);   // knees track out over the toes as they bend
+    J.act = tr(lift, 'act', phase, .5);
+    J.flare = tr(lift, 'flare', phase, lift.flare || .6);
+    J.stage = lift.stages.reduce((s, [t, n]) => (phase >= t ? n : s), lift.stages[lift.stages.length - 1][1]);
+    return J;
+  }
+
+  // ---------- Scene ----------
+  const canvas = document.getElementById('view');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(36, 1, .05, 50);
+
+  const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const col = name => new THREE.Color(css(name));
+
+  const hemi = new THREE.HemisphereLight(0xdfe6f2, 0x101216, .3); scene.add(hemi);
+  const key = new THREE.DirectionalLight(0xfff1e0, .85); key.position.set(2.5, 4.5, 2.2); key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048); key.shadow.camera.near = .5; key.shadow.camera.far = 14;
+  key.shadow.camera.left = key.shadow.camera.bottom = -3; key.shadow.camera.right = key.shadow.camera.top = 3; key.shadow.bias = -.0005;
+  scene.add(key);
+  const rim = new THREE.DirectionalLight(0x3fb0ff, .55); rim.position.set(-3, 2.5, -2.5); scene.add(rim);   // cool rim for definition
+  const fill = new THREE.DirectionalLight(0x8fb4ff, .2); fill.position.set(3, 1, -3); scene.add(fill);
+
+  const floorMat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), floorMat);
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+  const grid = new THREE.GridHelper(6, 24); grid.position.y = .001; grid.material.transparent = true; grid.material.opacity = .3; scene.add(grid);
+
+  const barMat = new THREE.MeshStandardMaterial({ roughness: .3, metalness: .7 });
+  const plateMat = new THREE.MeshStandardMaterial({ color: 0x2b2f38, roughness: .55, metalness: .25 });
+  const benchMat = new THREE.MeshStandardMaterial({ color: 0x3a3f4a, roughness: .8 });
+  const jointMat = new THREE.MeshBasicMaterial({});
+
+  // ---------- Avatar (Z-Anatomy muscular system, CC BY-SA 4.0, rigged + embedded below) ----------
+  // Every bone has an identity rest rotation, so a bone's local frame equals the world frame at bind.
+  // We aim each bone at the direction our joint model produces and tint the skin by region.
+  const avatar = { root: null, bones: {}, skin: null, overlay: null, regions: null, ready: false,
+                   glowUniform: { value: new THREE.Color(0xff1a00) }, rimUniform: { value: new THREE.Color(0x4fb8ff) },
+                   surfaceAlpha: { value: .5 } };
+  const restDir = {}, restHint = {}, restWorldDir = {}, restQuat = {};
+  const SCALE = 1;   // the rig is in metres
+  // Muscle name (Z-Anatomy, CC BY-SA) -> activation tag. Order matters: first match wins.
+  const REGION_RULES = [
+    [/vastus|rectus femoris/, 'quads'],
+    [/biceps femoris|semitendinosus|semimembranosus|adductor magnus/, 'hams'],
+    [/gastrocnemius|soleus|plantaris|calcaneal tendon/, 'calves'],
+    [/gluteus|tensor fasciae|iliotibial/, 'glutes'],
+    [/abdominis|abdominal oblique|linea alba|pyramidalis/, 'abs'],
+    [/iliocostalis|longissimus|spinalis|multifidus|interspinales|quadratus lumborum|splenius/, 'erectors'],
+    [/pectoralis/, 'chest'],
+    [/latissimus|teres major/, 'lats'],
+    [/trapezius|rhomboid|levator scapulae/, 'traps'],
+    [/deltoid/, 'delts'],
+    [/biceps brachii|brachialis|coracobrachialis/, 'biceps'],
+    [/triceps|anconeus/, 'triceps'],
+    [/brachioradialis|carpi|pronator|supinator|palmaris|flexor digitorum (superficialis|profundus)|extensor digitorum$|pollicis longus|extensor indicis|extensor digiti minimi|extensor pollicis brevis/, 'forearms'],
+  ];
+  const regionTag = name => { if (name.startsWith('Bone: ')) return 'bone'; const n = name.toLowerCase(); for (const [rx, tag] of REGION_RULES) if (rx.test(n)) return tag; return null; };
+
+  function loadAvatar() {
+    const b64 = document.getElementById('avatar-glb').textContent.trim();
+    const bin = atob(b64); const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const fail = err => { const el = document.getElementById('loading'); el.hidden = false; el.textContent = 'Avatar setup failed: ' + (err && err.message || err); };
+    new THREE.GLTFLoader().parse(bytes.buffer, '', gltf => { try {
+      const root = gltf.scene; scene.add(root); avatar.root = root;
+      root.updateMatrixWorld(true);
+      const _q = new THREE.Quaternion();
+      root.traverse(o => {
+        if (o.isBone) {
+          const name = o.name;
+          avatar.bones[name] = o; restQuat[name] = o.quaternion.clone();
+          const CHAIN = { Hips: 'Spine', Spine2: 'Neck', Head: 'HeadTop_End', LeftHand: 'LeftFingers', RightHand: 'RightFingers' };
+          const child = o.children.find(c => c.isBone && c.name === CHAIN[name]) || o.children.find(c => c.isBone && !/Shoulder|UpLeg/.test(c.name)) || o.children.find(c => c.isBone);
+          if (child) {
+            restDir[name] = child.position.clone().normalize();
+            // The bone's rest "front": world forward expressed in the bone's own rest frame.
+            o.getWorldQuaternion(_q);
+            restWorldDir[name] = restDir[name].clone().applyQuaternion(_q).normalize();
+            restHint[name] = new THREE.Vector3(0, 0, 1).applyQuaternion(_q.invert()).normalize();
+          }
+        }
+        if (o.isSkinnedMesh && o.name === 'Skin') {
+          // The skin: a translucent surface whose edges go opaque (fresnel), so the muscles read through it like an x-ray.
+          o.frustumCulled = false; o.castShadow = false; o.receiveShadow = false; o.renderOrder = 10;
+          o.material = new THREE.MeshStandardMaterial({ roughness: .55, metalness: 0, transparent: true, opacity: .5, depthWrite: false, skinning: true });
+          o.material.onBeforeCompile = shader => {
+            shader.uniforms.uSurfaceA = avatar.surfaceAlpha;
+            shader.fragmentShader = shader.fragmentShader
+              .replace('#include <common>', '#include <common>\nuniform float uSurfaceA;')
+              .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n'
+                + 'float surfFres = pow(1.0 - max(dot(normalize(normal), normalize(vViewPosition)), 0.0), 2.4);\n'
+                + 'gl_FragColor.a = clamp(uSurfaceA + surfFres * 0.75, 0.0, 1.0);');
+          };
+          avatar.overlay = o;
+          return;
+        }
+        if (o.isSkinnedMesh) {
+          o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+          avatar.regionNames = (o.userData && o.userData.regions) ? JSON.parse(o.userData.regions) : [];
+          o.material = new THREE.MeshStandardMaterial({ roughness: .62, metalness: .02, vertexColors: true, skinning: true });
+          o.material.color.set(0xffffff); avatar.skin = o;
+          // Active muscles glow: per-vertex activation feeds a red core and a blue fresnel rim.
+          o.material.onBeforeCompile = shader => {
+            shader.uniforms.uGlow = avatar.glowUniform;
+            shader.uniforms.uRim = avatar.rimUniform;
+            shader.vertexShader = shader.vertexShader
+              .replace('#include <common>', '#include <common>\nattribute float act;\nvarying float vAct;')
+              .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAct = act;');
+            shader.fragmentShader = shader.fragmentShader
+              .replace('#include <common>', '#include <common>\nvarying float vAct;\nuniform vec3 uGlow;\nuniform vec3 uRim;')
+              .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n'
+                + 'vec3 vd = normalize(vViewPosition);\n'
+                + 'float fres = pow(1.0 - max(dot(normalize(normal), vd), 0.0), 2.6);\n'
+                + 'totalEmissiveRadiance += uRim * fres * (0.08 + vAct * 1.6) + uGlow * vAct * 0.62;');
+          };
+        }
+      });
+      root.updateMatrixWorld(true);
+      if (avatar.overlay) avatar.overlay.material.color.copy(palette['--surface']);
+      for (const m of [avatar.skin, avatar.overlay]) if (m) squeezeFingers(m);
+      for (const need of ['Hips', 'Spine2', 'LeftArm', 'LeftFoot', 'LeftHand', 'RightHand']) {
+        if (!avatar.bones[need]) throw new Error('bone ' + need + ' not found (have: ' + Object.keys(avatar.bones).slice(0, 6).join(', ') + '…)');
+      }
+      buildRegions();
+      avatar.ready = true;
+      document.getElementById('loading').hidden = true;
+    } catch (err) { fail(err); } }, fail);
+  }
+
+  // The model's fingers rest slightly spread; pull them toward the middle finger in the bind pose so the hand closes.
+  function squeezeFingers(mesh) {
+    const pos = mesh.geometry.attributes.position, idx = mesh.geometry.attributes.skinIndex, w = mesh.geometry.attributes.skinWeight;
+    const wScale = w.normalized ? 1 / 255 : 1;   // byte weights read raw on the CPU
+    const bones = mesh.skeleton.bones, v = new THREE.Vector3();
+    for (const side of ['Left', 'Right']) {
+      const centre = avatar.bones[side + 'Fingers']; if (!centre) continue;
+      const cx = centre.getWorldPosition(v).x;
+      const ids = new Set(bones.map((b, i) => (b.name === side + 'Fingers' || b.name === side + 'Fingers2' || b.name === side + 'FingersEnd') ? i : -1).filter(i => i >= 0));
+      for (let i = 0; i < pos.count; i++) {
+        let share = 0;
+        for (let k = 0; k < 4; k++) { const b = k === 0 ? idx.getX(i) : k === 1 ? idx.getY(i) : k === 2 ? idx.getZ(i) : idx.getW(i); if (ids.has(b)) share += (k === 0 ? w.getX(i) : k === 1 ? w.getY(i) : k === 2 ? w.getZ(i) : w.getW(i)) * wScale; }
+        if (share < .05) continue;
+        v.fromBufferAttribute(pos, i); mesh.localToWorld(v);
+        v.x = cx + (v.x - cx) * (1 - .5 * share);
+        mesh.worldToLocal(v); pos.setXYZ(i, v.x, v.y, v.z);
+      }
+    }
+    pos.needsUpdate = true;
+  }
+  // Every vertex carries the index of the muscle it belongs to (the GLB's _REGION attribute);
+  // the muscle's anatomical name decides which activation tag tints it.
+  function buildRegions() {
+    const mesh = avatar.skin; if (!mesh) return;
+    const geo = mesh.geometry, pos = geo.attributes.position, region = geo.attributes._region;
+    const tags = avatar.regionNames.map(regionTag);
+    const perVertex = new Array(pos.count);
+    for (let i = 0; i < pos.count; i++) perVertex[i] = region ? tags[region.getX(i)] : null;
+    avatar.regions = perVertex;
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3));
+    geo.setAttribute('act', new THREE.BufferAttribute(new Float32Array(pos.count), 1));
+  }
+
+  // Orient a bone so its rest axis points along dir, with its rest front turned toward hint.
+  const _y = new THREE.Vector3(), _f = new THREE.Vector3(), _x = new THREE.Vector3(), _x0 = new THREE.Vector3(), _f0 = new THREE.Vector3();
+  const _mDes = new THREE.Matrix4(), _mRest = new THREE.Matrix4(), _qW = new THREE.Quaternion(), _qP = new THREE.Quaternion();
+  const HINTS = [new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0)];
+  // Component of `hint` perpendicular to `axis`; falls back to other axes when they're parallel.
+  function perpendicular(out, hint, axis) {
+    out.copy(hint).addScaledVector(axis, -hint.dot(axis));
+    for (let i = 0; out.lengthSq() < 1e-6 && i < HINTS.length; i++) out.copy(HINTS[i]).addScaledVector(axis, -HINTS[i].dot(axis));
+    return out.normalize();
+  }
+  function aim(name, dir, hint) {
+    const bone = avatar.bones[name]; if (!bone || !restDir[name]) return;
+    if (!(dir.lengthSq() > 1e-8)) return;
+    const e = restDir[name];
+    _y.copy(dir).normalize();
+    perpendicular(_f, hint, _y); _x.crossVectors(_y, _f);
+    perpendicular(_f0, restHint[name], e); _x0.crossVectors(e, _f0);
+    _mDes.makeBasis(_x, _y, _f); _mRest.makeBasis(_x0, e, _f0);
+    _mDes.multiply(_mRest.invert());
+    _qW.setFromRotationMatrix(_mDes);
+    bone.parent.updateWorldMatrix(true, false);
+    bone.parent.getWorldQuaternion(_qP);
+    _qP.invert().multiply(_qW);
+    if (isFinite(_qP.x + _qP.y + _qP.z + _qP.w)) bone.quaternion.copy(_qP);
+  }
+  const FWD = new THREE.Vector3(0, 0, 1), UPV = new THREE.Vector3(0, 1, 0);
+  // Two-bone IK in 3D: the elbow sits on the circle allowed by the limb lengths, on the side the pole points to.
+  function solveLimb(S, W, u, f, pole) {
+    const axis = W.clone().sub(S); let d = axis.length();
+    const maxD = u + f - 1e-4, minD = Math.abs(u - f) + 1e-4;
+    if (d > maxD) { axis.multiplyScalar(maxD / d); d = maxD; } else if (d < minD) { axis.multiplyScalar(minD / Math.max(d, 1e-6)); d = minD; }
+    const end = S.clone().add(axis); axis.normalize();
+    const cosA = clamp((u * u + d * d - f * f) / (2 * u * d), -1, 1), sinA = Math.sqrt(1 - cosA * cosA);
+    const side = perpendicular(new THREE.Vector3(), pole, axis);
+    return { elbow: S.clone().addScaledVector(axis, u * cosA).addScaledVector(side, u * sinA), wrist: end };
+  }
+  // Joint-model points are sagittal (z, y); x defaults to the midline.
+  const dirBetween = (a, b) => new THREE.Vector3((b.x || 0) - (a.x || 0), b.y - a.y, b.z - a.z);
+
+  const handLength = () => (avatar.bones.LeftFingers && avatar.bones.LeftFingers.position.length()) || .08;
+  // Pose the whole rig from the sagittal joint model.
+  function poseAvatar(J, lift) {
+    const hint = lift.lying ? UPV : FWD;
+    const B = avatar.bones;
+    const s = SCALE;
+    const hips = B.Hips;
+    hips.position.set(0, (J.pelvis.y + (lift.lying ? 0 : .09)) / s, J.pelvis.z / s);
+    const trunk = dirBetween(J.pelvis, J.shoulder);
+    const aimSpine = dir => { aim('Spine', dir, hint); aim('Spine1', dir, hint); aim('Spine2', dir, hint); };
+    const aimTrunk = dir => { aim('Hips', dir, hint); aimSpine(dir); };
+    aimTrunk(trunk);
+    for (const [side, sx] of [['Left', 1], ['Right', -1]]) {
+      // Mixamo's left is +x; our lateral offsets are symmetric so only the sign matters.
+      const hipX = sx * L.hipW, footX = sx * lift.stance;
+      const kneeX = lerp(hipX, footX, J.kneeSpread);
+      aim(side + 'UpLeg', new THREE.Vector3(kneeX - hipX, J.knee.y - J.pelvis.y, J.knee.z - J.pelvis.z), hint);
+      aim(side + 'Leg', new THREE.Vector3(footX - kneeX, J.ankle.y - J.knee.y, J.ankle.z - J.knee.z), hint);
+      aim(side + 'Foot', restWorldDir[side + 'Foot'] || FWD, UPV);
+      if (B[side + 'Shoulder']) B[side + 'Shoulder'].quaternion.copy(restQuat[side + 'Shoulder']);
+    }
+    avatar.root.updateMatrixWorld(true);
+    if (!lift.lying) {
+      // Keep the soles on the floor whatever the rig's leg lengths do.
+      const ankle = B.LeftFoot.getWorldPosition(new THREE.Vector3());
+      if (isFinite(ankle.y)) hips.position.y += (.085 - ankle.y) / s;
+      avatar.root.updateMatrixWorld(true);
+    }
+    if (lift.name === 'Deadlift') {
+      // The rig's trunk differs from the model's, so bend the spine so that straight arms put the knuckles exactly
+      // at the model's bar height: lean further when the hands can't reach down to it, back up when the shoulders sit
+      // too low (which would leave the bar on the floor while the body rises). Near vertical the lean has no leverage
+      // on shoulder height, so the loop stops there and the bar hangs where the arms end.
+      const reach = (B.LeftForeArm.position.length() + B.LeftHand.position.length() + handLength() * .9) * s + .005 - .005;
+      const barZ = J.midFootZ + .015, target = Math.max(PLATE, J.bar.y);
+      for (let k = 0; k < 6; k++) {
+        avatar.root.updateMatrixWorld(true);
+        const sh = B.LeftArm.getWorldPosition(new THREE.Vector3());
+        const dz = sh.z - barZ, drop = Math.sqrt(Math.max(0, reach * reach - dz * dz));
+        const excess = sh.y - drop - target;
+        const ang = Math.atan2(trunk.z, trunk.y);
+        if (Math.abs(excess) < .004 || (excess < 0 && ang < .2)) break;
+        const len = Math.hypot(trunk.y, trunk.z) || 1;
+        const next = ang + clamp(excess / (L.torso * Math.max(.3, Math.sin(ang))), -.3, .35);
+        trunk.set(0, Math.cos(next) * len, Math.sin(next) * len);
+        aimSpine(trunk);
+      }
+    }
+    const neck = dirBetween(J.shoulder, J.head);
+    aim('Neck', neck, hint); aim('Head', neck, hint);
+
+    // Arms are solved against the rig's own shoulders so the hands land on the bar
+    // whatever the difference between the rig's proportions and the joint model's.
+    const upperLen = (B.LeftForeArm.position.length() || .3) * s, foreLen = (B.LeftHand.position.length() || .26) * s, handLen = handLength() * s;
+    const back = handLen * .9 + .005;   // how far beyond the wrist the bar sits when the arm hangs straight
+    const palm = lift.palm ? new THREE.Vector3(...lift.palm) : hint;   // which way the palms face
+    const shL = B.LeftArm.getWorldPosition(new THREE.Vector3()), shR = B.RightArm.getWorldPosition(new THREE.Vector3());
+    const shoulderMid = { y: (shL.y + shR.y) / 2, z: (shL.z + shR.z) / 2 };
+    let bar, wristTarget;
+    if (lift.name === 'Back squat') {
+      // The bar rides on the traps: a little down the spine from the neck base and behind it, in the trunk's own frame.
+      const sp = B.Neck.getWorldPosition(new THREE.Vector3());
+      const tl = Math.hypot(trunk.y, trunk.z) || 1, ty = trunk.y / tl, tz = trunk.z / tl;   // up the spine
+      bar = { y: sp.y - .03 * ty + .105 * tz, z: sp.z - .03 * tz - .105 * ty };
+      wristTarget = bar;
+    } else if (lift.name === 'Deadlift') {
+      const barZ = J.midFootZ + .015;
+      const dz = shoulderMid.z - barZ;
+      const reach = upperLen + foreLen + back - .005;
+      const drop = Math.sqrt(Math.max(0, reach * reach - dz * dz));
+      bar = { z: barZ, y: Math.max(PLATE, shoulderMid.y - drop) };
+      wristTarget = bar;
+    } else {
+      bar = { y: shoulderMid.y + (J.bar.y - J.shoulder.y), z: shoulderMid.z + (J.bar.z - J.shoulder.z) };
+      wristTarget = bar;
+    }
+    const poleDef = lift.elbow || [.4, -1, -.2];
+    // The grip is built from the bar outward, in the plane square to its axis: the palm faces `n`, the hand (wrist to
+    // knuckles) runs along `h` square to it, the bar rests in the palm just in front of the knuckles, and the fingers
+    // wrap over it and curl back toward the palm. The arm is then solved for the wrist.
+    const n = new THREE.Vector3(0, palm.y, palm.z).normalize();
+    for (const [side, sx, sh] of [['Left', 1, shL], ['Right', -1, shR]]) {
+      const C = new THREE.Vector3(sx * lift.grip, wristTarget.y, wristTarget.z);   // bar centre at this hand
+      const pole = new THREE.Vector3(sx * poleDef[0] * (J.flare / (lift.flare || J.flare || 1)), poleDef[1], poleDef[2]);
+      // Which way the knuckles point: square to the palm, and onward from the forearm rather than back along it.
+      const probe = solveLimb(sh, C, upperLen, foreLen + handLen, pole);
+      const f0 = probe.wrist.clone().sub(probe.elbow);
+      const hd = new THREE.Vector3(0, n.z, -n.y); if (hd.dot(f0) < 0) hd.negate();
+      // Knuckles sit behind the bar and a little past it, so the proximal phalanges clear the bar's top and the
+      // palm lies against its back: bar radius 14 mm plus finger and palm tissue.
+      const K = C.clone().addScaledVector(n, -.02).addScaledVector(hd, .022);
+      const Wr = K.clone().addScaledVector(hd, -handLen);                         // wrist
+      const ik = solveLimb(sh, Wr, upperLen, foreLen, pole);
+      const fore = ik.wrist.clone().sub(ik.elbow);
+      aim(side + 'Arm', ik.elbow.clone().sub(sh), fore);   // the upper arm's front faces the way the forearm bends
+      aim(side + 'ForeArm', fore, n);
+      aim(side + 'Hand', hd, n);
+      aim(side + 'Fingers', n.clone().multiplyScalar(.98).addScaledVector(hd, -.17), hd.clone().negate());
+      aim(side + 'Fingers2', hd.clone().multiplyScalar(-.86).addScaledVector(n, -.5), n.clone().negate());
+      aim(side + 'Thumb', hd.clone().multiplyScalar(.55).addScaledVector(n, .35).add(new THREE.Vector3(-sx * .75, 0, 0)), n);
+    }
+    avatar.root.updateMatrixWorld(true);
+    if (!isFinite(bar.y) || !isFinite(bar.z)) bar = { y: J.bar.y, z: J.bar.z };
+    avatar.lastBar = { y: bar.y, z: bar.z };
+    return { x: 0, y: bar.y, z: bar.z };
+  }
+
+  // Tint each vertex by its region's activation.
+  const _skin = new THREE.Color(), _tint = new THREE.Color();
+  function tintAvatar(lift, act, show) {
+    const mesh = avatar.skin; if (!mesh || !avatar.regions) return;
+    const colors = mesh.geometry.attributes.color, acts = mesh.geometry.attributes.act;
+    _skin.copy(palette['--skin']);
+    const _bone = _skin.clone().multiplyScalar(1.22);
+    const level = {};
+    for (const tag of Object.keys(MUSCLES)) level[tag] = show ? (lift.weights[tag] || 0) * act : 0;
+    for (let i = 0; i < colors.count; i++) {
+      const tag = avatar.regions[i];
+      const a = tag ? Math.min(1, level[tag] || 0) : 0;
+      _tint.copy(tag === 'bone' ? _bone : _skin).lerp(palette['--active'], Math.min(1, a * 1.15));
+      colors.setXYZ(i, _tint.r, _tint.g, _tint.b);
+      acts.setX(i, a * a);
+    }
+    colors.needsUpdate = true; acts.needsUpdate = true;
+  }
+
+  const jointNames = ['pelvis', 'shoulderL', 'shoulderR', 'kneeL', 'kneeR', 'ankleL', 'ankleR', 'elbowL', 'elbowR', 'wristL', 'wristR'];
+  const joints = {};
+  jointNames.forEach(n => { const m = new THREE.Mesh(new THREE.SphereGeometry(.028, 12, 10), jointMat); scene.add(m); joints[n] = m; });
+
+  // Barbell: 2.2 m bar along x, two plates and a collar per side.
+  const barbell = new THREE.Group();
+  const barMesh = new THREE.Mesh(new THREE.CylinderGeometry(.014, .014, 2.2, 16), barMat);
+  barMesh.rotation.z = Math.PI / 2; barMesh.castShadow = true; barbell.add(barMesh);
+  for (const side of [-1, 1]) {
+    for (const [off, r, t] of [[.74, PLATE, .03], [.775, PLATE * .9, .03], [.70, .03, .02]]) {
+      const plate = new THREE.Mesh(new THREE.CylinderGeometry(r, r, t, 40), r > .1 ? plateMat : barMat);
+      plate.rotation.z = Math.PI / 2; plate.position.x = side * off; plate.castShadow = true; barbell.add(plate);
+    }
+  }
+  scene.add(barbell);
+
+  const bench = new THREE.Group();
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(.3, .07, 1.25), benchMat); pad.position.set(0, .45 - .035, .18); pad.castShadow = true; pad.receiveShadow = true;
+  const post = new THREE.Mesh(new THREE.BoxGeometry(.07, .41, .07), benchMat); post.position.set(0, .205, .18);
+  bench.add(pad, post); scene.add(bench);
+
+  // Overlays
+  const PATH_N = 700;
+  const pathGeo = new THREE.BufferGeometry(); pathGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(PATH_N * 3), 3));
+  const pathMat = new THREE.LineBasicMaterial({ transparent: true, opacity: .9, depthTest: false });
+  const pathLine = new THREE.Line(pathGeo, pathMat); pathLine.renderOrder = 5; scene.add(pathLine);
+  const pathPts = []; let pathCount = 0;
+
+  const comMat = new THREE.MeshStandardMaterial({ roughness: .3 });
+  const comBall = new THREE.Mesh(new THREE.SphereGeometry(.035, 16, 12), comMat); scene.add(comBall);
+  const comLineMat = new THREE.LineDashedMaterial({ dashSize: .04, gapSize: .03, depthTest: false });
+  const comLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), comLineMat);
+  comLine.renderOrder = 6; scene.add(comLine);
+  const comFoot = new THREE.Mesh(new THREE.RingGeometry(.03, .045, 24), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  comFoot.rotation.x = -Math.PI / 2; comFoot.position.y = .003; scene.add(comFoot);
+  const footMat = new THREE.LineBasicMaterial({ transparent: true, opacity: .55, depthTest: false });
+  const footLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), footMat);
+  footLine.renderOrder = 4; scene.add(footLine);
+
+  const palette = {};
+  function applyTheme() {
+    for (const n of ['--bg', '--panel', '--line', '--fg', '--muted', '--accent', '--effort', '--good', '--skin', '--surface', '--active']) palette[n] = col(n);
+    avatar.glowUniform.value.copy(palette['--active']);
+    if (avatar.overlay) avatar.overlay.material.color.copy(palette['--surface']);
+    scene.background = palette['--bg'];
+    grid.material.color = palette['--line'];
+    floorMat.color = palette['--bg'].clone().lerp(palette['--panel'], .1);
+    jointMat.color = palette['--muted'];
+    barMat.color = palette['--accent']; pathMat.color = palette['--accent'];
+    comMat.color = palette['--good']; comMat.emissive = palette['--good'].clone().multiplyScalar(.35); comLineMat.color = palette['--good'];
+    comFoot.material.color = palette['--good'];
+    footMat.color = palette['--fg'];
+  }
+  applyTheme();
+  loadAvatar();
+
+  // ---------- Orbit camera ----------
+  const cam = { theta: .95, phi: 1.18, dist: 3.3, target: new THREE.Vector3(0, .95, 0) };
+  const presets = { side: { theta: Math.PI / 2, phi: 1.4 }, front: { theta: 0, phi: 1.32 }, quarter: { theta: .95, phi: 1.18 }, back: { theta: Math.PI, phi: 1.32 } };
+  window.__lab = { scene, avatar, solve, LIFTS, restDir, restHint, restWorldDir, cam, updateCamera: () => updateCamera(), state: () => state };
+  function updateCamera() {
+    cam.phi = clamp(cam.phi, .15, Math.PI - .15);
+    cam.dist = clamp(cam.dist, .3, 8);
+    camera.position.set(cam.target.x + cam.dist * Math.sin(cam.phi) * Math.sin(cam.theta),
+                        cam.target.y + cam.dist * Math.cos(cam.phi),
+                        cam.target.z + cam.dist * Math.sin(cam.phi) * Math.cos(cam.theta));
+    camera.lookAt(cam.target);
+  }
+  let drag = null, pinch = null;
+  canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', e => {
+    if (!drag || pinch) return;
+    cam.theta -= (e.clientX - drag.x) * .008; cam.phi -= (e.clientY - drag.y) * .008;
+    drag = { x: e.clientX, y: e.clientY }; updateCamera();
+  });
+  canvas.addEventListener('pointerup', () => { drag = null; });
+  canvas.addEventListener('pointercancel', () => { drag = null; });
+  canvas.addEventListener('wheel', e => { e.preventDefault(); cam.dist *= 1 + Math.sign(e.deltaY) * .08; updateCamera(); }, { passive: false });
+  const touchDist = e => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+  canvas.addEventListener('touchstart', e => { if (e.touches.length === 2) pinch = touchDist(e); }, { passive: true });
+  canvas.addEventListener('touchmove', e => { if (e.touches.length === 2 && pinch) { const d = touchDist(e); cam.dist *= pinch / d; pinch = d; updateCamera(); } }, { passive: true });
+  canvas.addEventListener('touchend', e => { if (e.touches.length < 2) pinch = null; }, { passive: true });
+  document.querySelectorAll('[data-cam]').forEach(b => b.addEventListener('click', () => { Object.assign(cam, presets[b.dataset.cam]); updateCamera(); }));
+
+  function resize() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(canvas);
+  resize(); updateCamera();
+
+  // ---------- State & UI ----------
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const state = { lift: 'squat', playing: !reduced, speed: 1, phase: 0, last: performance.now(), barSpeed: 0, lastBar: null };
+  const $ = id => document.getElementById(id);
+  const ui = { play: $('play'), step: $('step'), reset: $('reset'), speed: $('speed'), speedVal: $('speedVal'), phase: $('phase'), phaseVal: $('phaseVal'),
+               togPath: $('togPath'), togCom: $('togCom'), togMuscle: $('togMuscle'), togSkin: $('togSkin'), togJoints: $('togJoints'), togFoot: $('togFoot'), note: $('liftNote'),
+               act: $('act'), rStage: $('rStage'), rPhase: $('rPhase'), rBarY: $('rBarY'), rSpeed: $('rSpeed'), rBarZ: $('rBarZ'), rCom: $('rCom'), rKnee: $('rKnee'), rHip: $('rHip'), rTorso: $('rTorso') };
+  function setPlaying(on) { state.playing = on; ui.play.textContent = on ? 'Pause' : 'Play'; ui.play.setAttribute('aria-pressed', String(on)); }
+  setPlaying(state.playing);
+  ui.play.addEventListener('click', () => setPlaying(!state.playing));
+  ui.step.addEventListener('click', () => { setPlaying(false); state.phase = (state.phase + .05) % 1; });
+  ui.reset.addEventListener('click', () => { state.phase = 0; state.lastBar = null; clearPath(); });
+  ui.speed.addEventListener('input', () => { state.speed = +ui.speed.value; ui.speedVal.textContent = state.speed.toFixed(2).replace(/0$/, '') + '×'; });
+  ui.phase.addEventListener('input', () => { setPlaying(false); state.phase = +ui.phase.value / 1000; });
+  document.addEventListener('keydown', e => { if (e.code === 'Space' && e.target === document.body) { e.preventDefault(); setPlaying(!state.playing); } });
+  document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => selectLift(t.dataset.lift)));
+
+  const actRows = {};
+  function buildActivationList(lift) {
+    ui.act.innerHTML = '';
+    const entries = Object.entries(lift.weights).sort((a, b) => b[1] - a[1]);
+    for (const [tag] of entries) {
+      const row = document.createElement('div'); row.className = 'm';
+      row.innerHTML = `<span>${MUSCLES[tag]}</span><span class="bar"><i></i></span><span class="v">0%</span>`;
+      ui.act.appendChild(row);
+      actRows[tag] = { fill: row.querySelector('i'), val: row.querySelector('.v') };
+    }
+  }
+  function selectLift(key) {
+    state.lift = key; state.phase = 0; state.lastBar = null; state.barSpeed = 0; clearPath();
+    document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.lift === key)));
+    ui.note.textContent = LIFTS[key].note;
+    document.getElementById('titleName').textContent = 'Barbell ' + LIFTS[key].name.replace(/^Back squat$/, 'Back Squat').replace(/^Bench press$/, 'Bench Press').replace(/^Overhead press$/, 'Overhead Press');
+    const w = Object.entries(LIFTS[key].weights).sort((a, b) => b[1] - a[1]);
+    const prime = w.filter(([, v]) => v >= .8).map(([k]) => MUSCLES[k]), assist = w.filter(([, v]) => v < .8).map(([k]) => MUSCLES[k]);
+    document.getElementById('titleTarget').innerHTML = 'Target: <b>' + prime.join(', ') + '</b>' + (assist.length ? ' · assisting: ' + assist.join(', ') : '');
+    bench.visible = !!LIFTS[key].lying;
+    cam.target.y = LIFTS[key].lying ? .6 : .95;
+    if (LIFTS[key].lying) { cam.theta = 1.15; cam.phi = 1.1; }
+    for (const k of Object.keys(actRows)) delete actRows[k];
+    buildActivationList(LIFTS[key]);
+    updateCamera();
+  }
+  function clearPath() { pathPts.length = 0; pathCount = 0; pathGeo.setDrawRange(0, 0); }
+  selectLift('squat');
+
+  // ---------- Frame ----------
+  const V = (x, p) => new THREE.Vector3(x, p.y, p.z);
+  const skinColor = new THREE.Color(), tint = new THREE.Color();
+  function frame(now) {
+    const dt = Math.min(.05, (now - state.last) / 1000); state.last = now;
+    const lift = LIFTS[state.lift];
+    if (state.playing) state.phase = (state.phase + dt * state.speed / (lift.seconds || 3.2)) % 1;
+    const J = solve(state.lift, state.phase);
+    if (avatar.ready) {
+      try {
+        const bar = poseAvatar(J, lift);
+        J.bar = { z: bar.z, y: bar.y };
+        tintAvatar(lift, J.act, ui.togMuscle.checked);
+        if (avatar.overlay) avatar.overlay.visible = ui.togSkin.checked;
+      } catch (err) {
+        avatar.ready = false;
+        const el = document.getElementById('loading'); el.hidden = false; el.textContent = 'Avatar posing failed: ' + (err && err.message || err);
+      }
+    }
+    barbell.position.set(0, J.bar.y, J.bar.z);
+    // Bar speed in rep time (independent of the playback speed), smoothed a little so the readout holds still.
+    if (state.lastBar && state.playing && dt > 0) {
+      const v = Math.hypot(J.bar.y - state.lastBar.y, J.bar.z - state.lastBar.z) / (dt * state.speed);
+      state.barSpeed += (v - state.barSpeed) * .25;
+    } else if (!state.playing) state.barSpeed = 0;
+    state.lastBar = { y: J.bar.y, z: J.bar.z };
+    for (const [side, sx] of [['L', -1], ['R', 1]]) {
+      const hipX = sx * L.hipW, footX = sx * lift.stance, shX = sx * L.shoulderW, gripX = sx * lift.grip;
+      const kneeX = lerp(hipX, footX, J.kneeSpread), elbowX = lerp(shX, gripX, J.flare);
+      joints['shoulder' + side].position.set(shX, J.shoulder.y, J.shoulder.z);
+      joints['knee' + side].position.set(kneeX, J.knee.y, J.knee.z);
+      joints['ankle' + side].position.set(footX, J.ankle.y, J.ankle.z);
+      joints['elbow' + side].position.set(elbowX, J.elbow.y, J.elbow.z);
+      joints['wrist' + side].position.set(gripX, J.wrist.y, J.wrist.z);
+    }
+    joints.pelvis.position.set(0, J.pelvis.y, J.pelvis.z);
+
+    const showJ = ui.togJoints.checked;
+    jointNames.forEach(n => { joints[n].visible = showJ; });
+
+    // Bar path, drawn beside the near plate.
+    pathLine.visible = ui.togPath.checked;
+    if (state.playing || pathCount === 0) {
+      pathPts.push(J.bar.z, J.bar.y);
+      if (pathPts.length > PATH_N * 2) pathPts.splice(0, 2);
+      const arr = pathGeo.attributes.position.array; pathCount = pathPts.length / 2;
+      for (let i = 0; i < pathCount; i++) { arr[i * 3] = -.96; arr[i * 3 + 1] = pathPts[i * 2 + 1]; arr[i * 3 + 2] = pathPts[i * 2]; }
+      pathGeo.attributes.position.needsUpdate = true; pathGeo.setDrawRange(0, pathCount);
+    }
+
+    // Centre of mass
+    const showC = ui.togCom.checked;
+    comBall.visible = comLine.visible = comFoot.visible = showC;
+    comBall.position.set(0, J.com.y, J.com.z);
+    const pa = comLine.geometry.attributes.position.array;
+    pa[0] = 0; pa[1] = J.com.y; pa[2] = J.com.z; pa[3] = 0; pa[4] = 0; pa[5] = J.com.z;
+    comLine.geometry.attributes.position.needsUpdate = true; comLine.computeLineDistances();
+    comFoot.position.z = J.com.z;
+
+    footLine.visible = ui.togFoot.checked;
+    const fa = footLine.geometry.attributes.position.array;
+    fa[0] = 0; fa[1] = 0; fa[2] = J.midFootZ; fa[3] = 0; fa[4] = 2.1; fa[5] = J.midFootZ;
+    footLine.geometry.attributes.position.needsUpdate = true;
+
+    // Readouts at ~12 Hz so the text holds still.
+    if (!frame.tick || now - frame.tick > 80) {
+      frame.tick = now;
+      const cm = x => (x >= 0 ? '+' : '−') + Math.abs(Math.round(x * 100)) + ' cm';
+      ui.rStage.textContent = J.stage;
+      ui.rPhase.textContent = Math.round(state.phase * 100) + '%';
+      ui.rBarY.textContent = Math.round(J.bar.y * 100) + ' cm';
+      ui.rSpeed.textContent = state.barSpeed.toFixed(2) + ' m/s';
+      ui.rBarZ.textContent = cm(J.bar.z - J.midFootZ);
+      ui.rCom.textContent = cm(J.com.z - J.midFootZ);
+      const ang = (p, q) => Math.atan2(q.z - p.z, q.y - p.y);
+      const kneeFlex = Math.round(Math.abs(ang(J.ankle, J.knee) - ang(J.knee, J.pelvis)) * 180 / Math.PI);
+      const hipFlex = Math.round(Math.abs(ang(J.knee, J.pelvis) - ang(J.pelvis, J.shoulder)) * 180 / Math.PI);
+      ui.rKnee.textContent = kneeFlex + '°'; ui.rHip.textContent = hipFlex + '°';
+      ui.rTorso.textContent = Math.round(Math.abs(ang(J.pelvis, J.shoulder)) * 180 / Math.PI) + '° from vertical';
+      ui.phase.value = Math.round(state.phase * 1000); ui.phaseVal.textContent = Math.round(state.phase * 100) + '%';
+      for (const tag of Object.keys(actRows)) {
+        const pct = Math.round((lift.weights[tag] || 0) * J.act * 100);
+        actRows[tag].fill.style.width = pct + '%'; actRows[tag].val.textContent = pct + '%';
+      }
+    }
+
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+  new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  requestAnimationFrame(frame);
+})();
+</script>
