@@ -11,6 +11,7 @@ import SwiftUI
 struct PlanView: View {
     @EnvironmentObject var store: AppStore
     @AppStorage("weightUnit") private var weightUnitRaw = WeightUnit.kg.rawValue
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     @State private var showBuilder = false
     @State private var builderPrefill: TrainingPlan?
@@ -93,7 +94,7 @@ struct PlanView: View {
                 } label: {
                     HStack(spacing: 3) {
                         Text("Block map").font(.caption.weight(.semibold))
-                        Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                        Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).accessibilityHidden(true)
                     }
                     .foregroundStyle(Theme.orange)
                 }
@@ -135,6 +136,7 @@ struct PlanView: View {
                     Image(systemName: done ? "checkmark.circle.fill" : "circle")
                         .foregroundStyle(done ? Theme.green : Color.secondary)
                         .padding(.top, 2)
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
                             Text(day.title).font(.subheadline.weight(.semibold))
@@ -149,6 +151,8 @@ struct PlanView: View {
                 }
                 .padding(.vertical, 5)
                 .opacity(done ? 0.6 : 1)
+                .accessibilityElement(children: .combine)
+                .accessibilityValue(done ? "Done" : "Not done yet")
                 if day.id != plan.days.last?.id { Divider() }
             }
         }
@@ -168,13 +172,17 @@ struct PlanView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .accessibilityLabel("Week \(plan.state.weekIndex) of \(plan.totalWeeks)")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Cycle progress")
+        .accessibilityValue("Week \(min(plan.state.weekIndex, plan.totalWeeks)) of \(plan.totalWeeks)\(plan.isDeloadWeek ? ", deload week" : "")\(plan.isCompleted ? ", cycle complete" : "")")
     }
 
     // MARK: - Training maxes
 
     private func maxesCard(_ plan: TrainingPlan) -> some View {
-        let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+        let columns = typeSize.isAccessibilitySize
+            ? [GridItem(.flexible())]
+            : [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
         return VStack(alignment: .leading, spacing: 10) {
             SectionLabel(text: "Training maxes · tap to edit")
             LazyVGrid(columns: columns, spacing: 12) {
@@ -191,7 +199,7 @@ struct PlanView: View {
                                 Circle().fill(isCore ? Theme.orange : Theme.purple).frame(width: 7, height: 7)
                                 Text(store.exercise(id: exerciseID)?.name ?? exerciseID)
                                     .font(.caption.weight(.semibold))
-                                    .lineLimit(1)
+                                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                                     .foregroundStyle(.primary)
                             }
                             Numeral(value: WeightFormat.string(current), unit: unit.label, size: 26)
@@ -206,6 +214,7 @@ struct PlanView: View {
                         .background(Theme.inset, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(.plain)
+                    .accessibilityHint("Edits this training max")
                 }
             }
         }
@@ -243,6 +252,7 @@ struct PlanView: View {
                                 Text(day.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                                 if plan.state.completedDayIDsThisWeek.contains(day.id) {
                                     Image(systemName: "checkmark.circle.fill").font(.caption).foregroundStyle(Theme.green)
+                                        .accessibilityLabel("Done this week")
                                 }
                             }
                             Text(day.slots.map(\.exerciseName).joined(separator: " · "))
@@ -250,6 +260,7 @@ struct PlanView: View {
                         }
                         Spacer()
                         Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
                     }
                     .padding(.vertical, 6)
                 }

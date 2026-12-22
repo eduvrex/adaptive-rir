@@ -18,6 +18,7 @@ struct TrendsView: View {
     @State private var selectedMuscle: MuscleGroup = .chest
     @State private var detailExercise: ExerciseDefinition?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var unit: WeightUnit { WeightUnit(rawValue: weightUnitRaw) ?? .kg }
 
@@ -116,10 +117,9 @@ struct TrendsView: View {
         let sets = current.reduce(0) { $0 + $1.totalCompletedSets }
         return VStack(alignment: .leading, spacing: 10) {
             SectionLabel(text: "Last 4 weeks")
-            HStack(spacing: 12) {
-                windowStat("\(sessions)", "sessions", delta: sessions - previous.count)
-                windowStat("\(sets)", "sets", delta: sets - previous.reduce(0) { $0 + $1.totalCompletedSets })
-                windowStat(tonnageText(tonnage), "\(unit.label) lifted", delta: nil)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { fourWeekStats(sessions, sets, tonnage, previous) }
+                VStack(alignment: .leading, spacing: 8) { fourWeekStats(sessions, sets, tonnage, previous) }
             }
             if !previous.isEmpty {
                 let previousTonnage = previous.reduce(0) { $0 + $1.totalVolume }
@@ -129,6 +129,13 @@ struct TrendsView: View {
             }
         }
         .card()
+    }
+
+    @ViewBuilder
+    private func fourWeekStats(_ sessions: Int, _ sets: Int, _ tonnage: Double, _ previous: [WorkoutLog]) -> some View {
+        windowStat("\(sessions)", "sessions", delta: sessions - previous.count)
+        windowStat("\(sets)", "sets", delta: sets - previous.reduce(0) { $0 + $1.totalCompletedSets })
+        windowStat(tonnageText(tonnage), "\(unit.label) lifted", delta: nil)
     }
 
     private func tonnageText(_ value: Double) -> String {
@@ -148,6 +155,14 @@ struct TrendsView: View {
             Text(label).font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(value) \(label)")
+        .accessibilityValue(Self.deltaSpeech(delta))
+    }
+
+    private static func deltaSpeech(_ delta: Int?) -> String {
+        guard let delta, delta != 0 else { return "" }
+        return "\(delta > 0 ? "up" : "down") \(abs(delta)) on the four weeks before"
     }
 
     // MARK: - Rep maxes
@@ -163,20 +178,25 @@ struct TrendsView: View {
                 if let definition = store.exercise(id: selectedLiftID) {
                     Button("Details") { detailExercise = definition }
                         .font(.caption.weight(.semibold)).foregroundStyle(Theme.orange)
+                        .accessibilityLabel("Details for \(definition.name)")
                 }
             }
             if trainingMax > 0 {
-                HStack(spacing: 8) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 120 : 48), spacing: 8)], spacing: 8) {
                     ForEach([1, 2, 3, 5, 8], id: \.self) { reps in
                         let percent = E1RM.percentByRepsToFailure[reps] ?? 1
+                        let load = WeightFormat.string(LoadRounding.round(trainingMax * percent, increment: unit.defaultIncrement))
                         VStack(spacing: 2) {
-                            Text(WeightFormat.string(LoadRounding.round(trainingMax * percent, increment: unit.defaultIncrement)))
+                            Text(load)
                                 .font(.subheadline.weight(.bold)).monospacedDigit()
+                                .lineLimit(1).minimumScaleFactor(0.6)
                             Text("×\(reps)").font(.caption2).foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
                         .background(Theme.inset, in: RoundedRectangle(cornerRadius: 10))
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(load) \(unit.label) for \(reps) \(reps == 1 ? "rep" : "reps")")
                     }
                 }
                 Text("All-out sets from your training max and the RTS chart. The plan never asks for these — they're what the max means.")
@@ -221,6 +241,7 @@ struct TrendsView: View {
                 }
                 .chartYScale(domain: .automatic(includesZero: false))
                 .frame(height: 170)
+                .accessibilityLabel("Training max over time for \(store.exercise(id: selectedLiftID)?.name ?? "this lift")")
                 Text("The number every working weight is computed from. It moves only from the RIR you rate on your last set. Deload sessions are purple.")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
@@ -277,6 +298,7 @@ struct TrendsView: View {
                     }
                 }
                 .frame(height: 140)
+                .accessibilityLabel("Training max change after each session, in percent")
                 Text(calibrationSummary).font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -318,6 +340,7 @@ struct TrendsView: View {
                 }
                 .chartYScale(domain: .automatic(includesZero: false))
                 .frame(height: 170)
+                .accessibilityLabel("Estimated one-rep max over time")
                 Text("From sets taken within 12 reps of failure (RTS chart). Lighter weeks are expected to read low, so the chart holds the recent best.")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
@@ -357,10 +380,9 @@ struct TrendsView: View {
         let planned = store.activePlan?.days.count
         return VStack(alignment: .leading, spacing: 10) {
             metricHeader("Consistency", Theme.green)
-            HStack(spacing: 16) {
-                stat("\(streak)", "week streak")
-                stat("\(Int(weeks.suffix(4).map(\.value).reduce(0, +)))", "sessions · 4 wk")
-                if let planned { stat("\(planned)", "planned / wk") }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) { consistencyStats(streak, weeks, planned) }
+                VStack(alignment: .leading, spacing: 8) { consistencyStats(streak, weeks, planned) }
             }
             Chart(weeks) { week in
                 BarMark(x: .value("Week", week.weekStart, unit: .weekOfYear), y: .value("Sessions", week.value))
@@ -373,8 +395,16 @@ struct TrendsView: View {
                 }
             }
             .frame(height: 120)
+            .accessibilityLabel("Sessions per week for the last eight weeks")
         }
         .card()
+    }
+
+    @ViewBuilder
+    private func consistencyStats(_ streak: Int, _ weeks: [WeekValue], _ planned: Int?) -> some View {
+        stat("\(streak)", "week streak")
+        stat("\(Int(weeks.suffix(4).map(\.value).reduce(0, +)))", "sessions · 4 wk")
+        if let planned { stat("\(planned)", "planned / wk") }
     }
 
     // MARK: - Tonnage & muscle volume
@@ -388,6 +418,7 @@ struct TrendsView: View {
                     .cornerRadius(3)
             }
             .frame(height: 120)
+            .accessibilityLabel("Total weight lifted per week for the last eight weeks, in \(unit.label)")
         }
         .card()
     }
@@ -409,6 +440,7 @@ struct TrendsView: View {
                         .cornerRadius(3)
                 }
                 .frame(height: 120)
+                .accessibilityLabel("Weekly sets for \(selectedMuscle.displayName)")
                 Text("Direct work counts fully, secondary-muscle work counts half.").font(.caption2).foregroundStyle(.secondary)
             }
         }
@@ -435,5 +467,7 @@ struct TrendsView: View {
             Text(value).font(.title3.bold())
             Text(label).font(.caption).foregroundStyle(.secondary)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(value) \(label)")
     }
 }

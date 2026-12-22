@@ -87,10 +87,12 @@ struct ExerciseDetailView: View {
         let heaviest = sets.max { ($0.weight, $0.reps) < ($1.weight, $1.reps) }
         let bestE1RM = history.compactMap { item in item.entry.bestE1RM.map { (date: item.date, value: $0) } }.max { $0.value < $1.value }
         return HStack(spacing: 12) {
-            StatTile(label: "Heaviest set", value: WeightFormat.string(heaviest?.weight ?? 0), unit: unit.label, color: Theme.orange) {
+            StatTile(label: "Heaviest set", value: WeightFormat.string(heaviest?.weight ?? 0), unit: unit.label, color: Theme.orange,
+                     detail: heaviest.map { "\($0.reps) reps" }) {
                 Text(heaviest.map { "× \($0.reps) reps" } ?? "—").font(.caption).foregroundStyle(.secondary)
             }
-            StatTile(label: "Best e1RM", value: bestE1RM.map { WeightFormat.string($0.value) } ?? "—", unit: bestE1RM == nil ? nil : unit.label, color: Theme.purple) {
+            StatTile(label: "Best e1RM", value: bestE1RM.map { WeightFormat.string($0.value) } ?? "—", unit: bestE1RM == nil ? nil : unit.label, color: Theme.purple,
+                     detail: bestE1RM.map { $0.date.formatted(date: .abbreviated, time: .omitted) } ?? "Needs a set near failure") {
                 Text(bestE1RM.map { $0.date.formatted(date: .abbreviated, time: .omitted) } ?? "Needs a set near failure")
                     .font(.caption).foregroundStyle(.secondary)
             }

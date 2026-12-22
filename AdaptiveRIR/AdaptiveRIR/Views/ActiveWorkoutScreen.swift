@@ -55,6 +55,7 @@ struct ActiveWorkoutScreen: View {
                 }
                 ToolbarItem(placement: .destructiveAction) {
                     Button(role: .destructive) { showDiscardConfirm = true } label: { Image(systemName: "trash") }
+                        .accessibilityLabel("Discard workout")
                 }
                 ToolbarItem(placement: .keyboard) {
                     HStack {
@@ -170,6 +171,7 @@ struct ActiveWorkoutScreen: View {
                 }
                 .primaryButton()
                 .disabled(session.wrappedValue.log.totalCompletedSets == 0)
+                .accessibilityHint(session.wrappedValue.log.totalCompletedSets == 0 ? "Complete at least one set first" : "")
                 .accessibilityIdentifier("finishWorkout")
             }
             .screen()
@@ -213,6 +215,8 @@ struct ActiveWorkoutScreen: View {
                         .background(Theme.card, in: Capsule())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("\(entry.exerciseName), \(done) of \(total) sets done")
+                    .accessibilityHint("Scrolls to this exercise")
                 }
             }
         }
@@ -233,7 +237,10 @@ private struct SessionStrip: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             HStack(spacing: 14) {
                 stat("timer", elapsed(context.date), .secondary)
+                    .accessibilityLabel("Elapsed time \(elapsed(context.date))")
+                    .accessibilityAddTraits(.updatesFrequently)
                 stat("checkmark.circle", "\(log.totalCompletedSets)/\(totalSets)", Theme.green)
+                    .accessibilityLabel("\(log.totalCompletedSets) of \(totalSets) sets done")
                 if let heartRate {
                     stat("heart.fill", "\(Int(heartRate.rounded()))", Theme.red)
                         .accessibilityLabel("Heart rate \(Int(heartRate.rounded())) beats per minute")
@@ -254,6 +261,8 @@ private struct SessionStrip: View {
                         .background(remaining == 0 ? Theme.green : Theme.orange, in: Capsule())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(remaining == 0 ? "Rest over" : "Rest, \(remaining / 60) minutes \(remaining % 60) seconds left")
+                    .accessibilityHint("Dismisses the rest timer")
                 }
             }
             .padding(.horizontal, 16)
@@ -274,6 +283,7 @@ private struct SessionStrip: View {
             Text(text).monospacedDigit()
         }
         .font(.caption.weight(.semibold))
+        .accessibilityElement(children: .ignore)   // read as one item; every caller supplies the label
     }
 }
 
@@ -296,6 +306,10 @@ private struct ExerciseLogCard: View {
     @State private var showWarmUp = false
     @State private var expandedWhenDone = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+    // Same scaling as the set rows, so the column titles stay over their fields.
+    @ScaledMetric(relativeTo: .subheadline) private var weightWidth: CGFloat = 72
+    @ScaledMetric(relativeTo: .subheadline) private var repsWidth: CGFloat = 56
 
     private var isBarbell: Bool { ExerciseLibrary.find(entry.exerciseID)?.equipment == .barbell }
     private var workingWeight: Double { entry.sets.first?.weight ?? 0 }
@@ -318,17 +332,18 @@ private struct ExerciseLogCard: View {
             withAnimation(reduceMotion ? nil : .snappy) { expandedWhenDone = true }
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.green)
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.green).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.exerciseName).font(.headline).foregroundStyle(.primary)
                     Text(doneSummary).font(.caption).foregroundStyle(.secondary).monospacedDigit()
                 }
                 Spacer()
-                Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
             }
             .card()
         }
         .buttonStyle(.plain)
+        .accessibilityHint("Shows the sets again")
     }
 
     private var doneSummary: String {
@@ -341,28 +356,19 @@ private struct ExerciseLogCard: View {
 
     private var expanded: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Button(action: onShowDetail) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 4) {
-                            Text(entry.exerciseName).font(.headline).foregroundStyle(.primary)
-                            Image(systemName: "info.circle").font(.caption).foregroundStyle(.tertiary)
-                        }
-                        Text(subtitle).font(.caption).foregroundStyle(.secondary)
-                    }
+            // At accessibility sizes the pill and menu drop below the name so it can't break mid-word.
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) {
+                    titleButton
+                    HStack { rolePill; Spacer(); optionsMenu }
                 }
-                .buttonStyle(.plain)
-                .accessibilityHint("Shows muscles, equipment and your history")
-                Spacer()
-                Pill(text: entry.role.label, color: entry.role.color)
-                Menu {
-                    if isDone { Button { withAnimation(reduceMotion ? nil : .snappy) { expandedWhenDone = false } } label: { Label("Collapse", systemImage: "chevron.up") } }
-                    if canSwap { Button(action: onSwap) { Label("Swap exercise", systemImage: "arrow.triangle.2.circlepath") } }
-                    Button(role: .destructive, action: onRemove) { Label("Remove from session", systemImage: "trash") }
-                } label: {
-                    Image(systemName: "ellipsis.circle").font(.title3).foregroundStyle(.secondary)
+            } else {
+                HStack(alignment: .firstTextBaseline) {
+                    titleButton
+                    Spacer()
+                    rolePill
+                    optionsMenu
                 }
-                .accessibilityLabel("\(entry.exerciseName) options")
             }
 
             if let guidance, !guidance.isEmpty {
@@ -387,14 +393,17 @@ private struct ExerciseLogCard: View {
                 barHelper
             }
 
-            HStack(spacing: 8) {
-                Text("Set").frame(width: 28, alignment: .leading)
-                Text(unit.label).frame(width: 72)
-                Text("Reps").frame(width: 56)
-                Spacer()
+            if !typeSize.isAccessibilitySize {
+                HStack(spacing: 8) {
+                    Text("Set").frame(width: 28, alignment: .leading)
+                    Text(unit.label).frame(width: weightWidth)
+                    Text("Reps").frame(width: repsWidth)
+                    Spacer()
+                }
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)   // every field carries its own label
             }
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(.secondary)
 
             VStack(spacing: 6) {
                 ForEach($entry.sets) { $set in
@@ -433,17 +442,46 @@ private struct ExerciseLogCard: View {
         .card()
     }
 
+    private var titleButton: some View {
+        Button(action: onShowDetail) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    Text(entry.exerciseName).font(.headline).foregroundStyle(.primary)
+                    Image(systemName: "info.circle").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
+                }
+                Text(subtitle).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Shows muscles, equipment and your history")
+    }
+
+    private var rolePill: some View { Pill(text: entry.role.label, color: entry.role.color) }
+
+    private var optionsMenu: some View {
+        Menu {
+            if isDone { Button { withAnimation(reduceMotion ? nil : .snappy) { expandedWhenDone = false } } label: { Label("Collapse", systemImage: "chevron.up") } }
+            if canSwap { Button(action: onSwap) { Label("Swap exercise", systemImage: "arrow.triangle.2.circlepath") } }
+            Button(role: .destructive, action: onRemove) { Label("Remove from session", systemImage: "trash") }
+        } label: {
+            Image(systemName: "ellipsis.circle").font(.title3).foregroundStyle(.secondary)
+        }
+        .accessibilityLabel("\(entry.exerciseName) options")
+    }
+
     /// Plates per side for the working weight, and a warm-up ramp for percent lifts.
     private var barHelper: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Image(systemName: "circle.grid.2x1.fill").foregroundStyle(Theme.orange)
+            // Stacked at accessibility sizes so the plate list and the button each get a full line.
+            let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 8))
+            row {
+                Image(systemName: "circle.grid.2x1.fill").foregroundStyle(Theme.orange).accessibilityHidden(true)
                 if let plates = Plates.perSide(total: workingWeight, bar: bar, plates: Plates.available(for: unit)) {
                     Text("Per side: \(Plates.text(plates))").monospacedDigit()
                 } else {
                     Text("Not loadable from standard plates")
                 }
-                Spacer()
+                if !typeSize.isAccessibilitySize { Spacer() }
                 if entry.role != .accessory {
                     Button(showWarmUp ? "Hide warm-up" : "Warm-up") { withAnimation(reduceMotion ? nil : .default) { showWarmUp.toggle() } }
                         .font(.caption.weight(.semibold))
@@ -504,7 +542,7 @@ private struct ExerciseLogCard: View {
                             .foregroundStyle(selected ? Color.white : Color.primary)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("RIR \(value)")
+                    .accessibilityLabel(value == 5 ? "RIR 5 or more" : "RIR \(value)")
                     .accessibilityAddTraits(selected ? [.isSelected] : [])
                 }
             }
@@ -532,6 +570,8 @@ private struct SetRow: View {
     @Binding var set: SetLog
     let onCompleted: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .subheadline) private var weightWidth: CGFloat = 72
+    @ScaledMetric(relativeTo: .subheadline) private var repsWidth: CGFloat = 56
 
     var body: some View {
         Group {
@@ -544,8 +584,8 @@ private struct SetRow: View {
             } else {
                 HStack(spacing: 8) {
                     number
-                    weightField.frame(width: 72)
-                    repsField.frame(width: 56)
+                    weightField.frame(width: weightWidth)
+                    repsField.frame(width: repsWidth)
                     Spacer(minLength: 0)
                     check
                 }

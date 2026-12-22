@@ -116,10 +116,14 @@ struct SecondaryButtonStyle: ButtonStyle {
 struct SectionLabel: View {
     let text: String
     var body: some View {
-        Text(text.uppercased())
+        // textCase keeps the real string for VoiceOver (an uppercased string
+        // can be spelled out letter by letter); the header trait feeds the rotor.
+        Text(text)
+            .textCase(.uppercase)
             .font(.caption.weight(.semibold))
             .foregroundStyle(.secondary)
             .kerning(0.6)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -143,11 +147,22 @@ struct Numeral: View {
     var color: Color = .primary
     var size: CGFloat = 32
 
+    /// 1 at the default text size, growing with Dynamic Type. Capped so a
+    /// half-width tile still fits "150 kg" at the largest sizes.
+    @ScaledMetric(relativeTo: .title) private var typeScale: CGFloat = 1
+
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
-            Text(value).font(Theme.numeral(size)).monospacedDigit().foregroundStyle(color)
+            Text(value)
+                .font(Theme.numeral(size * min(typeScale, 1.5)))
+                .monospacedDigit()
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
             if let unit { Text(unit).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary) }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([value, unit].compactMap { $0 }.joined(separator: " "))
     }
 }
 
@@ -176,13 +191,18 @@ struct StatTile<Content: View>: View {
     var unit: String? = nil
     var color: Color = Theme.orange
     var valueSize: CGFloat = 28
+    /// Fuller name for VoiceOver when the visible title is short ("Squat" → "Squat training max").
+    var spokenLabel: String? = nil
+    /// What the chart or caption under the number says, for VoiceOver.
+    var detail: String? = nil
     @ViewBuilder var content: () -> Content
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Circle().fill(color).frame(width: 7, height: 7)
-                Text(label).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(label).font(.subheadline.weight(.semibold)).lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                 Spacer(minLength: 0)
             }
             Numeral(value: value, unit: unit, size: valueSize)
@@ -191,8 +211,8 @@ struct StatTile<Content: View>: View {
             content()
         }
         .card()
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(label): \(value) \(unit ?? "")")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([(spokenLabel ?? label) + ":", value, unit].compactMap { $0 }.joined(separator: " ") + (detail.map { ". " + $0 } ?? ""))
     }
 }
 
@@ -301,6 +321,8 @@ struct FloatingTabBar: View {
         .padding(.horizontal, 20)
         .padding(.bottom, 6)
         .frame(maxWidth: Theme.maxContentWidth)
+        // Like the system tab bar, stop growing before the labels break mid-word.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     private func item(_ tab: AppTab, _ title: String, _ icon: String) -> some View {
@@ -309,7 +331,7 @@ struct FloatingTabBar: View {
         } label: {
             VStack(spacing: 3) {
                 Image(systemName: icon).font(.system(size: 20, weight: .semibold))
-                Text(title).font(.caption2.weight(.semibold))
+                Text(title).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
             }
             .foregroundStyle(selection == tab ? Color.primary : Color.secondary)
             .frame(maxWidth: .infinity)
@@ -317,6 +339,7 @@ struct FloatingTabBar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(title)
         .accessibilityIdentifier("tab-\(tab.rawValue)")
         .accessibilityAddTraits(selection == tab ? [.isSelected] : [])
     }
