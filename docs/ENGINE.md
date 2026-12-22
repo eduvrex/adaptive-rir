@@ -151,3 +151,26 @@ increment, and the adjustment table (−5 / −2 / 0 / +0.5 / +1 / +1.5 / +2 / +
 - **Ordering invariant.** `AppStore.logs` is newest-first. `chronological` /
   `newestFirst` detect that and reverse in O(n) instead of sorting; prescriptions are
   memoized per day on (plan, day, log count, newest log id).
+
+## Edge-case review (December 2026)
+
+A pass over rounding, boundaries and unit handling, with tests in
+`AdaptiveRIRTests/EngineEdgeCaseTests.swift` and the files beside it. The
+methodology (tables, adjustment rules, deloads) is unchanged.
+
+- **Half-way loads round up.** `LoadRounding.round` snaps the quotient to nine
+  decimals first, so 70 % of 87.5 kg is 62.5 kg (as the sheet's MROUND gives),
+  not 60 kg. 0.7 is not exact in binary and the product arrived as 61.2499….
+- **Barbell lifts never go under the bar.** `PlanEngine.prescription(…, bar:)`
+  holds main and variation lifts at the empty-bar weight (Profile setting, else
+  the unit's standard bar); a lift with no max still reads 0, "pick a weight".
+- **Unit switches keep maxes to hundredths** (`UnitConversion.convertMax`)
+  instead of the nearest half unit, so kg → lb → kg no longer moves a max.
+- **Bodyweight accessories progress.** Pull-ups, dips and push-ups climb the rep
+  range at weight 0; topping the range adds one increment of external load.
+- **Hand-edited maxes are validated** (`PlanEngine.settingMax`): finite, above
+  zero, at most 99,999.
+- **Plate numbers keep their quarter**: a 1.25 kg plate reads "1.25", not "1.2".
+
+Known and left alone: a main lift with no completed sets (a partial session that
+skipped it entirely) produces no adjustment, rather than the sheet's −5 %.
