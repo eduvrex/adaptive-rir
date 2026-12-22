@@ -10,6 +10,23 @@ backup through Supabase is optional and off unless you configure it.
 **Status:** 1.0 candidate, not yet on the App Store. The remaining release steps are
 in [`docs/APP_STORE_CHECKLIST.md`](docs/APP_STORE_CHECKLIST.md).
 
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="docs/screenshots/adaptive-rir-today.jpg" alt="Today tab: the next session with its prescribed loads, and this week's tiles"></td>
+    <td align="center" width="33%"><img src="docs/screenshots/adaptive-rir-trends.jpg" alt="Trends tab: training max over time and last-set RIR adjustments"></td>
+    <td align="center" width="33%"><img src="docs/screenshots/adaptive-rir-plan.jpg" alt="Plan tab: week 15 of 21, this week's sessions and training maxes"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Today</b></sub></td>
+    <td align="center"><sub><b>Trends</b></sub></td>
+    <td align="center"><sub><b>Plan</b></sub></td>
+  </tr>
+</table>
+
+<sub>iOS Simulator screenshots using the app's built-in demo data: a week-15
+Upper / Lower plan replayed through the real engine (debug builds, launched
+with `-seedDemoWeek 15`).</sub>
+
 ## Features
 
 - **Plan builder.** Any subset of squat, bench press, deadlift and overhead press.
