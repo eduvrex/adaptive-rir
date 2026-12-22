@@ -104,6 +104,22 @@ enum PlanEngine {
         )
     }
 
+    // MARK: - Hand-edited maxes
+
+    /// Largest weight any field in the app accepts.
+    static let maximumWeight = 99_999.0
+
+    /// The plan with one training max set by hand (and its reference max, so
+    /// the cycle's delta restarts), or nil when the value can't be a max:
+    /// zero, negative, not finite ("inf" parses as a Double) or absurdly large.
+    static func settingMax(_ value: Double, for exerciseID: String, in plan: TrainingPlan) -> TrainingPlan? {
+        guard value.isFinite, value > 0, value <= maximumWeight else { return nil }
+        var updated = plan
+        updated.state.trainingMaxes[exerciseID] = value
+        updated.referenceMaxes[exerciseID] = value
+        return updated
+    }
+
     // MARK: - Seeding
 
     /// Reference maxes for a plan: the entered core-lift 1RMs plus each

@@ -268,7 +268,7 @@ struct NumberField: View {
     static func parse(_ text: String) -> Double {
         let value = Double(text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")) ?? 0
         guard value.isFinite else { return 0 }
-        return min(max(value, 0), 99_999)
+        return min(max(value, 0), PlanEngine.maximumWeight)
     }
 }
 

@@ -217,15 +217,15 @@ struct PlanView: View {
     }
 
     private func saveEditedMax() {
-        let value = Double(editingMaxText.replacingOccurrences(of: ",", with: ".")) ?? 0
-        guard var plan = store.activePlan, let id = editingMaxID, value > 0 else {
-            editingMaxID = nil
-            return
+        defer { editingMaxID = nil }
+        let text = editingMaxText.trimmingCharacters(in: .whitespaces)
+        guard let plan = store.activePlan, let id = editingMaxID, !text.isEmpty else { return }
+        let value = Double(text.replacingOccurrences(of: ",", with: ".")) ?? 0
+        if let updated = PlanEngine.settingMax(value, for: id, in: plan) {
+            store.updateActivePlan(updated)
+        } else {
+            store.errorMessage = "\"\(text)\" isn't a usable training max. Enter a weight above zero."
         }
-        plan.state.trainingMaxes[id] = value
-        plan.referenceMaxes[id] = value
-        store.updateActivePlan(plan)
-        editingMaxID = nil
     }
 
     // MARK: - Days
