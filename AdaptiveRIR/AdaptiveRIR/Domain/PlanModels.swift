@@ -360,7 +360,14 @@ enum WeightUnit: String, CaseIterable, Identifiable {
 }
 
 enum WeightFormat {
+    /// Only the decimals a weight needs: "100", "62.5", "1.25". Two decimals
+    /// appear only when the value is exactly a multiple of 0.01 (a 1.25 kg plate,
+    /// a 150.75 max); computed values like 147.8374 stay at one.
     static func string(_ value: Double) -> String {
-        value == value.rounded() ? String(format: "%.0f", value) : String(format: "%.1f", value)
+        if value == value.rounded() { return String(format: "%.0f", value) }
+        let hundredths = value * 100
+        let isExactHundredth = abs(hundredths - hundredths.rounded()) < 1e-9
+        let isExactTenth = abs(value * 10 - (value * 10).rounded()) < 1e-9
+        return String(format: isExactHundredth && !isExactTenth ? "%.2f" : "%.1f", value)
     }
 }
