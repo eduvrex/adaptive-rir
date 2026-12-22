@@ -136,6 +136,13 @@ enum UnitConversion {
         guard from != to else { return value }
         return from == .kg ? value / kgPerLb : value * kgPerLb
     }
+
+    /// A stored training max in another unit, kept to hundredths. Rounding
+    /// maxes to the nearest half unit moved them by up to 0.36 kg per round
+    /// trip, enough to tip a prescribed load over a plate step.
+    static func convertMax(_ value: Double, from: WeightUnit, to: WeightUnit) -> Double {
+        (convert(value, from: from, to: to) * 100).rounded() / 100
+    }
 }
 
 // MARK: - CSV export

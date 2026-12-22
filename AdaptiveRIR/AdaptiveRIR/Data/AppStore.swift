@@ -360,9 +360,9 @@ final class AppStore: ObservableObject {
     /// Logged workouts keep the numbers they were entered with.
     func convertActivePlan(from old: WeightUnit, to new: WeightUnit) {
         guard old != new, var plan = activePlan else { return }
-        let round = { (value: Double) in LoadRounding.round(UnitConversion.convert(value, from: old, to: new), increment: 0.5) }
-        plan.referenceMaxes = plan.referenceMaxes.mapValues(round)
-        plan.state.trainingMaxes = plan.state.trainingMaxes.mapValues(round)
+        let convert = { (value: Double) in UnitConversion.convertMax(value, from: old, to: new) }
+        plan.referenceMaxes = plan.referenceMaxes.mapValues(convert)
+        plan.state.trainingMaxes = plan.state.trainingMaxes.mapValues(convert)
         plan.roundingIncrement = new.defaultIncrement
         updateActivePlan(plan)
     }

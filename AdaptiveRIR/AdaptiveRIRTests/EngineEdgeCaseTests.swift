@@ -296,6 +296,16 @@ struct UnitConversionEdgeTests {
         #expect(abs(UnitConversion.convert(45, from: .lb, to: .kg) - 20.411) < 0.001)
     }
 
+    @Test func convertedMaxesSurviveARoundTripWithinTenGrams() {
+        for hundredths in stride(from: 2_000, through: 30_000, by: 5) {       // 20.00 … 300.00 kg
+            let kg = Double(hundredths) / 100
+            let lb = UnitConversion.convertMax(kg, from: .kg, to: .lb)
+            let back = UnitConversion.convertMax(lb, from: .lb, to: .kg)
+            #expect(abs(back - kg) <= 0.01, "\(kg) kg → \(lb) lb → \(back) kg")
+        }
+        #expect(UnitConversion.convertMax(100, from: .kg, to: .kg) == 100)
+    }
+
     @Test func convertingALogForDisplayNeverMovesAWeightByMoreThanAQuarterUnit() {
         for kg in stride(from: 20.0, through: 300, by: 2.5) {
             let log = WorkoutLog(title: "A", entries: [ExerciseEntryLog(

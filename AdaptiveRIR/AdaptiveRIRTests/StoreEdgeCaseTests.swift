@@ -39,6 +39,27 @@ extension AppStoreTests {
         }
     }
 
+    @Test func switchingUnitsBackAndForthKeepsTheMaxesWithinTenGrams() throws {
+        let store = try makeStore()
+        var plan = makePlan()
+        // Maxes the engine really produces: +0.5 %, +1.5 % and −2 % steps leave 2-decimal values.
+        plan.state.trainingMaxes["back-squat"] = 150.75
+        plan.state.trainingMaxes["barbell-bench-press"] = 101.5
+        plan.state.trainingMaxes["front-squat"] = 127.5 * 0.98
+        store.activatePlan(plan)
+        let original = store.activePlan!.state.trainingMaxes
+
+        for _ in 0..<5 {
+            store.convertActivePlan(from: .kg, to: .lb)
+            store.convertActivePlan(from: .lb, to: .kg)
+        }
+        let after = store.activePlan!.state.trainingMaxes
+        for (id, value) in original {
+            #expect(abs((after[id] ?? 0) - value) <= 0.01, "\(id): \(value) → \(after[id] ?? 0)")
+        }
+        #expect(store.activePlan!.roundingIncrement == 2.5)
+    }
+
     @Test func aPartialSessionOnlyMovesTheLiftsItTrained() throws {
         let store = try makeStore()
         store.activatePlan(makePlan())
