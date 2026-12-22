@@ -66,7 +66,7 @@ struct ActiveWorkoutScreen: View {
             }
             .confirmationDialog("Discard this workout?", isPresented: $showDiscardConfirm, titleVisibility: .visible) {
                 Button("Discard workout", role: .destructive) {
-                    RestNotifier.cancel()
+                    RestNotifier.shared.cancel()
                     if let log = store.activeSession?.log { health.endSession(save: false, title: log.title, startedAt: log.startedAt) }
                     store.discardActiveSession()
                     dismiss()
@@ -153,7 +153,7 @@ struct ActiveWorkoutScreen: View {
                     .secondaryButton()
 
                 Button {
-                    RestNotifier.cancel()
+                    RestNotifier.shared.cancel()
                     if healthSync, var live = store.activeSession {
                         live.log.averageHeartRate = health.averageHeartRate
                         live.log.maxHeartRate = health.maxHeartRate
@@ -181,7 +181,7 @@ struct ActiveWorkoutScreen: View {
             .onAppear {
                 if healthSync, !health.isSessionRunning { health.startSession() }
             }
-            .onDisappear { RestNotifier.cancel() }
+            .onDisappear { RestNotifier.shared.cancel() }
         }
     }
 
@@ -189,13 +189,13 @@ struct ActiveWorkoutScreen: View {
         let endsAt = Date().addingTimeInterval(TimeInterval(restSeconds))
         restEndsAt = endsAt
         if restAlerts {
-            Task { await RestNotifier.schedule(endingAt: endsAt, exercise: exercise) }
+            RestNotifier.shared.schedule(endingAt: endsAt, exercise: exercise)
         }
     }
 
     private func endRest() {
         restEndsAt = nil
-        RestNotifier.cancel()
+        RestNotifier.shared.cancel()
     }
 
     private func upNextStrip(_ log: WorkoutLog, jump: @escaping (UUID) -> Void) -> some View {
