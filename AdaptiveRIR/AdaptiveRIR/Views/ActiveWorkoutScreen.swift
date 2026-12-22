@@ -102,8 +102,12 @@ struct ActiveWorkoutScreen: View {
         guard entry.role == .accessory,
               let last = DoubleProgression.lastEntry(exerciseID: entry.exerciseID, planID: planID, logs: store.logs) else { return nil }
         let sets = last.completedSets
-        guard let weight = sets.map(\.weight).max(), weight > 0 else { return nil }
+        guard let weight = sets.map(\.weight).max() else { return nil }
         let reps = sets.filter { $0.weight >= weight * 0.95 }.map { String($0.reps) }.joined(separator: " · ")
+        if weight <= 0 {
+            // Pull-ups, dips and the like are logged at 0; anything else at 0 means no weight was entered.
+            return store.exercise(id: entry.exerciseID)?.equipment == .bodyweight ? "Last time: bodyweight × \(reps)" : nil
+        }
         return "Last time: \(WeightFormat.string(weight)) \(unit.label) × \(reps)"
     }
 

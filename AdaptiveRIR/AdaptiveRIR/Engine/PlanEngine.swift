@@ -225,21 +225,32 @@ enum DoubleProgression {
     }
 
     /// Work up the rep range at a weight; once every set hits the top, add
-    /// load and restart at the bottom.
+    /// load and restart at the bottom. Bodyweight movements (pull-ups, dips)
+    /// are logged at 0 and climb the same way; topping the range adds a first
+    /// small load (a belt or vest) instead of asking for a weight to pick.
     static func target(slot: ExerciseSlot, planID: UUID?, logs: [WorkoutLog], increment: Double, isCompound: Bool) -> Target {
+        let firstTime = Target(weight: 0, reps: slot.repLow, guidance: "First time — pick a weight you can lift \(slot.repLow) times with 2 reps in reserve.")
+        let isBodyweight = ExerciseLibrary.find(slot.exerciseID)?.equipment == .bodyweight
         guard let last = lastEntry(exerciseID: slot.exerciseID, planID: planID, logs: logs),
-              let topWeight = last.completedSets.map(\.weight).max(), topWeight > 0 else {
-            return Target(weight: 0, reps: slot.repLow, guidance: "First time — pick a weight you can lift \(slot.repLow) times with 2 reps in reserve.")
+              let topWeight = last.completedSets.map(\.weight).max(),
+              topWeight > 0 || isBodyweight else {
+            return firstTime
         }
 
         let workingSets = last.completedSets.filter { $0.weight >= topWeight * 0.95 }
         let minReps = workingSets.map(\.reps).min() ?? 0
+        let atBodyweight = topWeight <= 0
 
         if minReps >= slot.repHigh {
+            if atBodyweight {
+                return Target(weight: increment, reps: slot.repLow, guidance: "You topped the range at bodyweight — add a little weight (belt or vest) and build back from \(slot.repLow) reps.")
+            }
             let step = increment * (isCompound ? 2 : 1)
             return Target(weight: topWeight + step, reps: slot.repLow, guidance: "You topped the range last time — load goes up, build back from \(slot.repLow) reps.")
         }
         let reps = min(minReps + 1, slot.repHigh)
-        return Target(weight: topWeight, reps: reps, guidance: "Same load as last time — aim for at least \(reps) reps per set.")
+        return Target(weight: topWeight, reps: reps, guidance: atBodyweight
+            ? "Bodyweight — aim for at least \(reps) reps per set."
+            : "Same load as last time — aim for at least \(reps) reps per set.")
     }
 }
