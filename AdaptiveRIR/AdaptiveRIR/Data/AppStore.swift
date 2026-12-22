@@ -212,18 +212,27 @@ final class AppStore: ObservableObject {
 
     private var prescriptionCache: [UUID: (key: Int, rx: WorkoutPrescription)] = [:]
 
+    /// Empty-bar weight the engine floors barbell loads at: the Profile
+    /// setting, else the unit's standard bar (same rule as the workout screen).
+    private var barWeight: Double {
+        let custom = UserDefaults.standard.double(forKey: "barWeight")
+        return custom > 0 ? custom : displayUnit.defaultBar
+    }
+
     /// Memoized per day: the engine re-reads history for every accessory,
     /// and Today, Plan and the tab bar all ask for the same day each render.
     func prescription(for day: PlanDay) -> WorkoutPrescription? {
         guard let plan = activePlan else { return nil }
+        let bar = barWeight
         var hasher = Hasher()
         hasher.combine(plan)
         hasher.combine(day)
         hasher.combine(logs.count)
         hasher.combine(logs.first?.id)
+        hasher.combine(bar)
         let key = hasher.finalize()
         if let cached = prescriptionCache[day.id], cached.key == key { return cached.rx }
-        let rx = PlanEngine.prescription(for: day, plan: plan, logs: logs)
+        let rx = PlanEngine.prescription(for: day, plan: plan, logs: logs, bar: bar)
         prescriptionCache[day.id] = (key, rx)
         return rx
     }

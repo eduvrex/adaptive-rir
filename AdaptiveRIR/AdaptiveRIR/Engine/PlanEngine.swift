@@ -121,7 +121,10 @@ enum PlanEngine {
 
     // MARK: - Prescription
 
-    static func prescription(for day: PlanDay, plan: TrainingPlan, logs: [WorkoutLog]) -> WorkoutPrescription {
+    /// - Parameter bar: weight of the empty barbell. A percent-based barbell
+    ///   lift is never prescribed lighter than it (a 30 kg lifter's deload
+    ///   would otherwise ask for 17.5 kg on a 20 kg bar); 0 turns the floor off.
+    static func prescription(for day: PlanDay, plan: TrainingPlan, logs: [WorkoutLog], bar: Double = 0) -> WorkoutPrescription {
         let week = plan.state.weekIndex
         let isDeload = plan.isDeloadWeek
 
@@ -129,18 +132,23 @@ enum PlanEngine {
             switch slot.role {
             case .main, .auxiliary:
                 let rx = weekRx(role: slot.role, week: week)
-                let load = LoadRounding.round(plan.trainingMax(for: slot.exerciseID) * rx.intensity, increment: plan.roundingIncrement)
+                let trainingMax = plan.trainingMax(for: slot.exerciseID)
+                let planned = LoadRounding.round(trainingMax * rx.intensity, increment: plan.roundingIncrement)
+                // No max yet means "pick a weight" (0), not "load the bar".
+                let isBarbell = ExerciseLibrary.find(slot.exerciseID)?.equipment == .barbell
+                let load = trainingMax > 0 && isBarbell ? max(planned, bar) : planned
                 let sets = (1...rx.sets).map {
                     SetPrescription(setNumber: $0, targetReps: rx.reps, targetRIR: rx.rir, targetWeight: load)
                 }
                 let percent = Int((rx.intensity * 100).rounded())
-                let trainingMax = WeightFormat.string(plan.trainingMax(for: slot.exerciseID))
+                let maxText = WeightFormat.string(trainingMax)
+                let floorNote = load > planned ? " That's lighter than the empty bar, so it stays at the bar." : ""
                 return ExercisePrescription(
                     slotID: slot.id, exerciseID: slot.exerciseID, exerciseName: slot.exerciseName, role: slot.role,
                     sets: sets, repRangeText: "\(rx.reps)",
-                    guidance: isDeload
-                        ? "Deload — \(percent)% of your \(trainingMax) training max. Straight sets; rate only your last set."
-                        : "\(percent)% of your \(trainingMax) training max. Rate only the last set — it sets next week's load."
+                    guidance: (isDeload
+                        ? "Deload — \(percent)% of your \(maxText) training max. Straight sets; rate only your last set."
+                        : "\(percent)% of your \(maxText) training max. Rate only the last set — it sets next week's load.") + floorNote
                 )
 
             case .accessory:

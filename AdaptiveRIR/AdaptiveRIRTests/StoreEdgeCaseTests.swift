@@ -12,6 +12,33 @@ import Testing
 
 extension AppStoreTests {
 
+    /// Bar weight the store will use: the Profile setting, else the unit's standard bar.
+    private func expectedBar(_ store: AppStore) -> Double {
+        let custom = UserDefaults.standard.double(forKey: "barWeight")
+        return custom > 0 ? custom : store.displayUnit.defaultBar
+    }
+
+    @Test func aLightLiftIsNeverPrescribedBelowTheEmptyBar() throws {
+        let store = try makeStore()
+        // A beginner's 30 kg bench: the week-7 deload is 60 % = 18 kg, and the
+        // variation seeds (92 % close grip → 27.5 kg at 50 %) are lighter still.
+        var plan = makePlan()
+        plan.referenceMaxes = PlanEngine.seedReferenceMaxes(coreMaxes: [.squat: 30, .bench: 30, .deadlift: 40, .overheadPress: 25], increment: 2.5)
+        plan.state.trainingMaxes = plan.referenceMaxes
+        plan.state.weekIndex = 7
+        store.activatePlan(plan)
+
+        let bar = expectedBar(store)
+        for day in store.activePlan!.days {
+            let rx = try #require(store.prescription(for: day))
+            for exercise in rx.exercises where exercise.role != .accessory {
+                for set in exercise.sets {
+                    #expect(set.targetWeight >= bar, "\(exercise.exerciseName) prescribed \(set.targetWeight) with a \(bar) bar")
+                }
+            }
+        }
+    }
+
     @Test func aPartialSessionOnlyMovesTheLiftsItTrained() throws {
         let store = try makeStore()
         store.activatePlan(makePlan())
