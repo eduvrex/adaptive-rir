@@ -16,16 +16,16 @@ struct AppStoreTests {
 
     /// A ModelContext doesn't keep its container alive, so hold every
     /// container for the run; otherwise the first fetch traps.
-    private static var containers: [ModelContainer] = []
+    static var containers: [ModelContainer] = []
 
-    private func makeStore() throws -> AppStore {
+    func makeStore() throws -> AppStore {
         let schema = Schema([PlanRecord.self, WorkoutLogRecord.self, CustomExerciseRecord.self])
         let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(isStoredInMemoryOnly: true)])
         Self.containers.append(container)
         return AppStore(context: container.mainContext)
     }
 
-    private func makePlan() -> TrainingPlan {
+    func makePlan() -> TrainingPlan {
         let split = SplitCatalog.all.first { $0.id == "upper-lower-4" }!
         var plan = TrainingPlan(
             name: "Store Test", splitName: split.name,
