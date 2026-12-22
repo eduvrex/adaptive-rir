@@ -335,9 +335,16 @@ enum E1RM {
 // MARK: - Weight Rounding
 
 enum LoadRounding {
+    /// The nearest multiple of `increment`, halves up.
+    ///
+    /// The quotient is snapped to nine decimals first. Intensities like 0.7
+    /// aren't exact in binary, so 87.5 kg × 0.7 (exactly 61.25, halfway between
+    /// the 60 and 62.5 kg loads) arrives as 61.2499… and used to round down to
+    /// the lighter load, a plate step below the sheet.
     static func round(_ weight: Double, increment: Double) -> Double {
         guard increment > 0 else { return weight }
-        return (weight / increment).rounded() * increment
+        let steps = (weight / increment * 1e9).rounded() / 1e9
+        return steps.rounded() * increment
     }
 }
 
