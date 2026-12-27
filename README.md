@@ -7,6 +7,9 @@ a percentage of a training max, and each training max adjusts itself from the re
 in reserve (RIR) you report on the last set of a lift. It works fully offline; cloud
 backup through Supabase is optional and off unless you configure it.
 
+I use it for my own progressive weightlifting. It is based on an old Excel spreadsheet.
+I wanted to keep its math but make it easy to edit, so I put the math in an app.
+
 **Status:** 1.0 candidate, not yet on the App Store. The remaining release steps are
 in [`docs/APP_STORE_CHECKLIST.md`](docs/APP_STORE_CHECKLIST.md).
 
@@ -45,7 +48,7 @@ with `-seedDemoWeek 15`).</sub>
   132-exercise library plus custom exercises, kg/lb with plan conversion.
 - **Apple Health (optional).** Saves each session as a strength-training workout and
   shows live heart rate during a session when a source is streaming it.
-- **Your data stays yours.** SwiftData store, an automatic JSON mirror after every
+- **Data and backups.** SwiftData store, an automatic JSON mirror after every
   save, full JSON export/import, CSV export (one row per set), undo on delete,
   archived plans you can reactivate.
 - **Optional cloud backup.** Email sign-in, push-then-pull sync, in-app account
@@ -100,7 +103,7 @@ supabase/migrations/           schema with row-level security, account-deletion 
 
 Plans and logs are plain `Codable` structs. SwiftData records store them as JSON
 payloads, and the same payloads sync to Supabase as `jsonb`. The engine is a set of
-pure functions over those structs, which is what makes it straightforward to unit test.
+pure functions over those structs, so it is straightforward to unit test.
 
 ## Tech stack
 

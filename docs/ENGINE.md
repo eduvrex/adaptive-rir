@@ -1,8 +1,8 @@
-# AdaptiveRIR engine evaluation (Stage 1)
+# How the engine works, and why it changed
 
-Date: 2026-11-02. Scope: `AdaptiveRIR/AdaptiveRIR/Engine`, `Domain`, `Library`, `Data`.
+Notes started on 2026-11-02 and added to since. They cover `Engine`, `Domain`, `Library` and `Data` in `AdaptiveRIR/AdaptiveRIR`.
 
-## What the code did before this pass
+## Before the November rewrite
 
 Two progression systems lived side by side:
 
@@ -11,25 +11,24 @@ Two progression systems lived side by side:
 | Strength · RIR | % of training max from a 21-week SBS-style table | fixed 5 sets | weeks 7, 14, 21 at 60% |
 | Hypertrophy · Volume | double progression per exercise | RP-style weekly set ramp from MEV toward MRV, steered by a soreness/pump/workload survey | week 6 at half sets |
 
-### Strength engine, assessed
+### Strength engine
 
 **Faithful to the SBS "Last Set RIR" program.** Three 7-week blocks, intensity climbs
 inside each block, reps drop as intensity rises, the last set's RIR versus target drives
 the training max (+0.5% per RIR over target up to +3%, −2% when under target or one set
-short, −5% when two or more sets short). This is the right core for a powerlifting app
-and it is kept.
+short, −5% when two or more sets short). This is the right core for a powerlifting app,
+so it stayed.
 
-**Problems found**
+**Problems and fixes**
 
 1. *Ten 1RMs required to start.* Every main and auxiliary slot referenced its own
    training max (squat, bench, deadlift, OHP, incline, close grip, front squat, paused
-   squat, sumo, push press). Nobody knows ten maxes; this is the biggest onboarding
-   blocker. Fix (Stage 2): the user picks their core lifts and enters only those. Variation
+   squat, sumo, push press). Nobody knows ten maxes. Fix: the user picks their core lifts and enters only those. Variation
    lifts seed their training max as a ratio of the parent lift (front squat ≈ 85% of squat,
    close grip ≈ 90% of bench, etc.) and then auto-regulate independently, which is exactly
    how the SBS spreadsheet seeds auxiliaries.
 2. *Layout was hard-coded for exactly four lifts.* A lifter who does not overhead press,
-   or who only wants squat and bench, could not build a sensible plan. Fix (Stage 2): the
+   or who only wants squat and bench, could not build a sensible plan. Fix: the
    day layout is generated from the chosen lifts and the days per week.
 3. *Week never rolls over if a day is skipped.* `completedDayIDsThisWeek` had to reach
    `days.count`. A missed session froze the plan on that week forever. Fix: a
@@ -43,13 +42,12 @@ and it is kept.
    penalised for "missing" a set. Fix: compare against the prescription's planned sets,
    which the log now stores per entry.
 
-### Hypertrophy engine, assessed
+### Hypertrophy engine
 
 Internally coherent (volume split across slots, feedback-driven ±sets, MRV cap), but it is
 a second product: its own config, survey, split catalog, and volume-landmark table, and
-none of it touches the RIR auto-regulation that names the app. The brief for this pass is
-one plan style done well before extra features, so the RP-style engine is removed
-(Stage 3). It stays in git history (`518d15a`) if it is ever wanted back. Accessories in
+none of it touches the RIR auto-regulation that names the app. One plan style
+done well came before extra features, so the RP-style engine was removed. Accessories in
 the strength plan keep double progression, which is the right rule for them.
 
 ### Data layer
@@ -57,25 +55,24 @@ the strength plan keep double progression, which is the right rule for them.
 - SwiftData records hold the domain objects as JSON payloads; the same shape syncs to
   Supabase. Simple and resilient; kept.
 - Legacy `StoredWorkoutSession` models exist only to import pre-overhaul history once.
-  Kept untouched so the developer's own device data still migrates.
+  Kept so workouts logged in the first version still come across.
 - Settings asked end users for a Supabase project URL and anon key. A consumer app cannot
-  ship that. Stage 7 moves the config to `Info.plist` so the account section only appears
+  ship that. The config now lives in `Info.plist`, and the account section only appears
   when the build is configured.
 
-### Dead weight removed
+### Removed
 
 - `backend/` (Vapor server), `shared/CloudAPIContracts.swift`, `DEPLOY_RAILWAY.md`:
   superseded by Supabase per `SUPABASE_SETUP.md`.
 - `scripts/generate_app_summary_pdf.swift`, `site-template/`: unrelated to the app.
 
-## Verification note
+## Testing
 
-This pass was done in a Linux container without a Swift toolchain, so nothing here was
-compiled. Engine math was cross-checked by hand and the unit tests in
-`AdaptiveRIRTests` were updated to pin the new behaviour. Run them in Xcode (⌘U) before
-trusting a build.
+The November rewrite was made without a Swift toolchain, so its math was only checked by hand
+at first. It has since been built and tested in Xcode, and the December review at the end of
+this page added the edge-case tests.
 
-## Follow-up: why the estimated 1RM dipped on deload weeks
+## Why the estimated 1RM dipped on deload weeks
 
 The first Trends screen fed every logged set through Epley with RIR capped at 4. A
 deload set (60 % × 7 reps, RIR left at the prefilled target of 3) therefore read as
@@ -135,7 +132,7 @@ increment, and the adjustment table (−5 / −2 / 0 / +0.5 / +1 / +1.5 / +2 / +
   moved closer to the sheet's example ratios (front squat 85 %, close grip 92 %, push
   press 120 %, …) while staying on the low side, as the sheet advises.
 
-## Later additions (cycles 1–6)
+## Later additions
 
 - **Rest alerts.** One time-sensitive local notification at the end of the rest
   timer; cancelled on skip, finish, discard or close.
