@@ -10,6 +10,23 @@ backup through Supabase is optional and off unless you configure it.
 I use it for my own progressive weightlifting. It is based on an old Excel spreadsheet.
 I wanted to keep its math but make it easy to edit, so I put the math in an app.
 
+The first version was a Python notebook in October 2025. The iPhone app started in March 2026.
+
+## Who did what
+
+The training rules are Stronger By Science's ([credits](#credits)). Claude, an AI assistant, wrote the
+code. My part is deciding what the app does and training with it. After logging sessions on my phone
+in November 2026, I reported three things that were wrong:
+
+- I had to drop the weight on a last set and had more reps left, and the app **raised** my training max.
+  A lighter set with 4 left is a worse day than the planned set with 3 left. It now works out what that
+  set means at the planned weight first, so 135 × 7 with 4 left, against a planned 160 × 7 with 3 left,
+  lowers the max by 2% where it used to raise it by 0.5%.
+- A chest workout ended before I had logged my last set. The app now asks first.
+- The history showed a reps-in-reserve rating on every set. You only rate the last one.
+
+[`docs/ENGINE.md`](docs/ENGINE.md) has the details.
+
 **Status:** 1.0 candidate, not yet on the App Store. The remaining release steps are
 in [`docs/APP_STORE_CHECKLIST.md`](docs/APP_STORE_CHECKLIST.md).
 
@@ -65,7 +82,8 @@ The model lives in [`Engine/PlanEngine.swift`](AdaptiveRIR/AdaptiveRIR/Engine/Pl
    final set is compared with the target: 1 / 2 / 3 / 4 / 5+ reps above target raises
    the max by 0.5 / 1 / 1.5 / 2 / 3%; on target leaves it alone; below target or one
    set short lowers it 2%; two or more sets short lowers it 5%. Deload weeks use the
-   same table.
+   same table. If the weight or reps of that set differ from the plan, the RIR is first
+   converted (through Epley) to what it would have been at the planned weight and reps.
 3. **Variations seed from their parent lift.** Front squat, close-grip bench, push
    press and the rest start at a fixed ratio of the parent 1RM (for example front
    squat at 85% of squat), run on a table 10 points lighter, and then adjust on their

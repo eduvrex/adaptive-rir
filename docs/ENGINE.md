@@ -171,3 +171,39 @@ methodology (tables, adjustment rules, deloads) is unchanged.
 
 Known and left alone: a main lift with no completed sets (a partial session that
 skipped it entirely) produces no adjustment, rather than the sheet's −5 %.
+
+## A lighter last set raised the max (9 November 2026)
+
+Found while training with the app. Added to this repository on 27 December 2026.
+
+**What happened.** The planned last set was 160 lb × 7 with 3 reps in reserve. The set
+done was 135 lb × 7 with 4 in reserve, and the training max went up 0.5%. The
+calculator compared only the two RIR numbers (4 against 3) and ignored that the
+weight had dropped by 25 lb.
+
+**The conversion now used.** When the weight or reps of the last set differ from the
+plan, `PlanEngine.effectiveRIR` first restates the set at the planned weight and reps,
+using Epley:
+
+- e1RM = weight lifted × (1 + (reps done + RIR) / 30)
+- effective RIR = 30 × (e1RM / planned weight − 1) − planned reps, rounded to a whole rep
+
+The adjustment table then reads the effective RIR. For the set above, e1RM is
+135 × (1 + 11/30) = 184.5 lb. At 160 lb that is 4.6 reps to failure against 7 planned,
+an effective RIR of −2. That is below the target of 3, so the max goes down 2%.
+
+A set done as planned is read exactly as before. So is a set with no planned weight.
+The conversion is an addition to the program; the adjustment table is unchanged. The
+e1RM shown in History and Trends still comes from the RTS chart.
+
+**Limits.**
+
+- The top chip is "5+" and is read as 5, so a much lighter set that was very easy can
+  still be converted below target.
+- Training maxes already saved are not recalculated. History and Trends compute their
+  adjustment figures from the logged sets, so for an earlier session with a changed
+  weight or reps they can differ from the change applied at the time.
+
+The same day's fixes also keep a main or variation lift open until its last set is
+rated, ask before finishing with unticked sets, label the rest timer, and show RIR
+only on the last set in History.
