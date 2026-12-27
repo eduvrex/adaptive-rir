@@ -93,13 +93,29 @@ enum PlanEngine {
         }
     }
 
+    /// The RIR the last set would have had at the prescribed weight and reps.
+    ///
+    /// The table assumes the set was done as written. When the lifter changed
+    /// the weight or the reps, the raw RIR means something else: 90 kg with
+    /// 4 left is a worse day than the planned 100 kg with 2 left, not a
+    /// better one. Convert through Epley: reps-to-failure at the weight
+    /// lifted gives an e1RM, and that e1RM gives reps-to-failure at the
+    /// weight planned.
+    static func effectiveRIR(for set: SetLog) -> Int {
+        guard set.targetWeight > 0, set.weight > 0, set.targetReps > 0,
+              abs(set.weight - set.targetWeight) > 0.001 || set.reps != set.targetReps else { return set.rir }
+        let e1RM = set.weight * (1 + Double(set.reps + set.rir) / 30)
+        let repsToFailureAtTarget = 30 * (e1RM / set.targetWeight - 1)
+        return Int((repsToFailureAtTarget - Double(set.targetReps)).rounded())
+    }
+
     /// Training-max change a logged percent-based entry produced; nil when
     /// nothing was completed or it's an accessory. The sheet applies the
     /// same table every week, deloads included.
     static func adjustment(for entry: ExerciseEntryLog) -> Double? {
         guard entry.role != .accessory, let lastSet = entry.completedSets.last else { return nil }
         return trainingMaxAdjustment(
-            lastSetRIR: lastSet.rir, targetRIR: lastSet.targetRIR,
+            lastSetRIR: effectiveRIR(for: lastSet), targetRIR: lastSet.targetRIR,
             setsCompleted: entry.completedSets.count, setsPlanned: entry.plannedSets ?? entry.sets.count
         )
     }

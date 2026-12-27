@@ -20,6 +20,7 @@ struct ActiveWorkoutScreen: View {
     @AppStorage("restAlerts") private var restAlerts = true
 
     @State private var showDiscardConfirm = false
+    @State private var showFinishConfirm = false
     @State private var showExercisePicker = false
     @State private var swappingEntryID: UUID?
     @State private var detailExercise: ExerciseDefinition?
@@ -73,6 +74,14 @@ struct ActiveWorkoutScreen: View {
                 }
                 Button("Keep going", role: .cancel) {}
             }
+            .confirmationDialog(
+                finishConfirmTitle, isPresented: $showFinishConfirm, titleVisibility: .visible
+            ) {
+                Button("Finish anyway") { finishWorkout() }
+                Button("Keep going", role: .cancel) {}
+            } message: {
+                Text("Sets you haven't ticked won't be logged.")
+            }
             .sheet(isPresented: $showExercisePicker) {
                 ExercisePickerView { definition in
                     store.addExerciseToActiveSession(definition)
@@ -97,6 +106,11 @@ struct ActiveWorkoutScreen: View {
     }
 
     private var bar: Double { barWeight > 0 ? barWeight : unit.defaultBar }
+
+    private var finishConfirmTitle: String {
+        let open = store.activeSession.map { Self.openSets(in: $0.log) } ?? 0
+        return open == 1 ? "1 set isn't ticked yet. Finish the workout?" : "\(open) sets aren't ticked yet. Finish the workout?"
+    }
 
     /// "Last time: 60 kg × 10 · 10 · 9" for accessories with history.
     private func lastTimeText(for entry: ExerciseEntryLog, planID: UUID?) -> String? {
@@ -141,6 +155,8 @@ struct ActiveWorkoutScreen: View {
                         unit: unit,
                         bar: bar,
                         onSetCompleted: { startRest(for: entry.exerciseName) },
+                        rirRated: session.wrappedValue.isRated(entry.id),
+                        onRated: { session.wrappedValue.ratedEntryIDs = (session.wrappedValue.ratedEntryIDs ?? []).union([entry.id]) },
                         canSwap: entry.role == .accessory,
                         onShowDetail: { detailExercise = store.exercise(id: entry.exerciseID) },
                         onSwap: { swappingEntryID = entry.id },
@@ -153,18 +169,12 @@ struct ActiveWorkoutScreen: View {
                     .secondaryButton()
 
                 Button {
-                    RestNotifier.shared.cancel()
-                    if healthSync, var live = store.activeSession {
-                        live.log.averageHeartRate = health.averageHeartRate
-                        live.log.maxHeartRate = health.maxHeartRate
-                        store.updateActiveSession(live)
-                        health.endSession(save: true, title: live.log.title, startedAt: live.log.startedAt)
-                        health.resetReadings()
-                    }
-                    if let result = store.finishActiveSession() {
-                        summary = result
+                    // Finishing can't be undone, and the button sits right
+                    // under the last exercise: confirm when sets are still open.
+                    if Self.openSets(in: session.wrappedValue.log) > 0 {
+                        showFinishConfirm = true
                     } else {
-                        dismiss()
+                        finishWorkout()
                     }
                 } label: {
                     Label("Finish workout", systemImage: "checkmark")
@@ -182,6 +192,26 @@ struct ActiveWorkoutScreen: View {
                 if healthSync, !health.isSessionRunning { health.startSession() }
             }
             .onDisappear { RestNotifier.shared.cancel() }
+        }
+    }
+
+    static func openSets(in log: WorkoutLog) -> Int {
+        log.entries.reduce(0) { $0 + $1.sets.count - $1.completedSets.count }
+    }
+
+    private func finishWorkout() {
+        RestNotifier.shared.cancel()
+        if healthSync, var live = store.activeSession {
+            live.log.averageHeartRate = health.averageHeartRate
+            live.log.maxHeartRate = health.maxHeartRate
+            store.updateActiveSession(live)
+            health.endSession(save: true, title: live.log.title, startedAt: live.log.startedAt)
+            health.resetReadings()
+        }
+        if let result = store.finishActiveSession() {
+            summary = result
+        } else {
+            dismiss()
         }
     }
 
@@ -232,6 +262,8 @@ private struct SessionStrip: View {
     let onSkipRest: () -> Void
 
     private var totalSets: Int { log.entries.reduce(0) { $0 + $1.sets.count } }
+    /// How long "Rest done" stays up before the pill removes itself.
+    private static let restDoneLinger: TimeInterval = 8
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -246,13 +278,20 @@ private struct SessionStrip: View {
                         .accessibilityLabel("Heart rate \(Int(heartRate.rounded())) beats per minute")
                 }
                 Spacer()
-                if let restEndsAt {
+                // Rest timer: counts down after each set, says so, and clears
+                // itself shortly after it ends. Tapping skips the rest.
+                if let restEndsAt, context.date.timeIntervalSince(restEndsAt) < Self.restDoneLinger {
                     let remaining = max(0, Int(restEndsAt.timeIntervalSince(context.date).rounded()))
                     Button(action: onSkipRest) {
                         HStack(spacing: 6) {
-                            Image(systemName: remaining == 0 ? "bolt.fill" : "hourglass")
-                            Text(remaining == 0 ? "Go" : String(format: "%d:%02d", remaining / 60, remaining % 60))
-                                .monospacedDigit()
+                            if remaining == 0 {
+                                Image(systemName: "checkmark")
+                                Text("Rest done")
+                            } else {
+                                Text("Rest")
+                                Text(String(format: "%d:%02d", remaining / 60, remaining % 60)).monospacedDigit()
+                                Text("· Skip").fontWeight(.semibold).opacity(0.85)
+                            }
                         }
                         .font(.caption.weight(.bold))
                         .foregroundStyle(.white)
@@ -261,8 +300,9 @@ private struct SessionStrip: View {
                         .background(remaining == 0 ? Theme.green : Theme.orange, in: Capsule())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(remaining == 0 ? "Rest over" : "Rest, \(remaining / 60) minutes \(remaining % 60) seconds left")
-                    .accessibilityHint("Dismisses the rest timer")
+                    .accessibilityIdentifier("restTimer")
+                    .accessibilityLabel(remaining == 0 ? "Rest done" : "Rest, \(remaining / 60) minutes \(remaining % 60) seconds left")
+                    .accessibilityHint(remaining == 0 ? "Dismisses the timer" : "Skips the rest")
                 }
             }
             .padding(.horizontal, 16)
@@ -298,6 +338,10 @@ private struct ExerciseLogCard: View {
     let unit: WeightUnit
     let bar: Double
     let onSetCompleted: () -> Void
+    /// The lifter tapped a RIR chip. Percent-based lifts stay open until then,
+    /// because that rating is what moves the training max.
+    let rirRated: Bool
+    let onRated: () -> Void
     let canSwap: Bool
     let onShowDetail: () -> Void
     let onSwap: () -> Void
@@ -314,10 +358,11 @@ private struct ExerciseLogCard: View {
     private var isBarbell: Bool { ExerciseLibrary.find(entry.exerciseID)?.equipment == .barbell }
     private var workingWeight: Double { entry.sets.first?.weight ?? 0 }
     private var isDone: Bool { !entry.sets.isEmpty && entry.completedSets.count == entry.sets.count }
+    private var needsRating: Bool { entry.role != .accessory && !rirRated }
 
     var body: some View {
         Group {
-            if isDone && !expandedWhenDone {
+            if isDone && !needsRating && !expandedWhenDone {
                 collapsed
             } else {
                 expanded
@@ -524,15 +569,20 @@ private struct ExerciseLogCard: View {
     private func rirChips(for set: Binding<SetLog>) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Text("Last set RIR").font(.caption.weight(.semibold))
+                Text(isDone && needsRating ? "How many reps were left on that last set?" : "Last set RIR")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(isDone && needsRating ? Theme.purple : Color.primary)
                 if set.wrappedValue.targetRIR > 0 || entry.role != .accessory {
                     Text("target \(set.wrappedValue.targetRIR)").font(.caption2).foregroundStyle(.secondary)
                 }
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 6)], spacing: 6) {
                 ForEach(0...5, id: \.self) { value in
-                    let selected = set.wrappedValue.rir == value
-                    Button { set.wrappedValue.rir = value } label: {
+                    let selected = !needsRating && set.wrappedValue.rir == value
+                    Button {
+                        set.wrappedValue.rir = value
+                        withAnimation(reduceMotion ? nil : .snappy) { onRated() }
+                    } label: {
                         Text(value == 5 ? "5+" : "\(value)")
                             .font(.subheadline.weight(.bold))
                             .monospacedDigit()
@@ -547,7 +597,7 @@ private struct ExerciseLogCard: View {
                 }
             }
             .sensoryFeedback(.selection, trigger: set.wrappedValue.rir)
-            Text(Self.rirDescription(set.wrappedValue.rir))
+            Text(needsRating ? "Tap one to rate the set. It sets next week's load." : Self.rirDescription(set.wrappedValue.rir))
                 .font(.caption2).foregroundStyle(.secondary)
         }
     }

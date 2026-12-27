@@ -284,6 +284,38 @@ struct E1RMTests {
 
 struct AdjustmentHistoryTests {
 
+    private func main(weight: Double, reps: Int, rir: Int) -> ExerciseEntryLog {
+        // Prescribed: 5 × 100 kg × 5, last set at 2 RIR.
+        ExerciseEntryLog(exerciseID: "back-squat", exerciseName: "Back Squat", role: .main, plannedSets: 5,
+                         sets: (1...5).map { SetLog(setNumber: $0, targetReps: 5, targetRIR: 2, targetWeight: 100,
+                                                    reps: reps, weight: weight, rir: rir, isCompleted: true) })
+    }
+
+    @Test func loweringTheWeightDoesNotRaiseTheMax() {
+        // As written: unchanged behaviour.
+        #expect(PlanEngine.adjustment(for: main(weight: 100, reps: 5, rir: 2)) == 0)
+        #expect(PlanEngine.adjustment(for: main(weight: 100, reps: 5, rir: 4)) == 0.01)
+        // Dropped 10 kg and had 4 left: that's about 0 left at 100 kg → max goes down, not up.
+        #expect(PlanEngine.effectiveRIR(for: main(weight: 90, reps: 5, rir: 4).sets[4]) == 0)
+        #expect(PlanEngine.adjustment(for: main(weight: 90, reps: 5, rir: 4)) == -0.02)
+        // Dropped 10 kg and it was still very easy: no penalty, no reward.
+        #expect(PlanEngine.adjustment(for: main(weight: 90, reps: 5, rir: 6)) == 0)
+        // Cut reps short at the planned weight.
+        #expect(PlanEngine.adjustment(for: main(weight: 100, reps: 3, rir: 2)) == -0.02)
+        // Went heavier at the target RIR: credit for it.
+        #expect(PlanEngine.adjustment(for: main(weight: 105, reps: 5, rir: 2)) == 0.01)
+    }
+
+    @Test func realSessionWithALighterLastSetLowersTheMax() {
+        // Planned 160 lb × 7 with 3 left, lifted 135 lb × 7 with 4 left.
+        // Reading the raw RIR gave +0.5%. At 160 lb this set is 2 reps past failure: −2%.
+        let entry = ExerciseEntryLog(exerciseID: "back-squat", exerciseName: "Back Squat", role: .main, plannedSets: 5,
+                                     sets: (1...5).map { SetLog(setNumber: $0, targetReps: 7, targetRIR: 3, targetWeight: 160,
+                                                                reps: 7, weight: 135, rir: 4, isCompleted: true) })
+        #expect(PlanEngine.effectiveRIR(for: entry.sets[4]) == -2)
+        #expect(PlanEngine.adjustment(for: entry) == -0.02)
+    }
+
     @Test func onlyTheLastSetMatters() {
         // Sets 1–4 logged at RIR 0, last set 2 above target → +1%, exactly as the sheet reads it.
         let main = ExerciseEntryLog(exerciseID: "back-squat", exerciseName: "Back Squat", role: .main, plannedSets: 5,

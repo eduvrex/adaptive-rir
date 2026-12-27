@@ -72,6 +72,9 @@ final class AdaptiveRIRUITests: XCTestCase {
         ready(completeSet).tap()
         ready(app.buttons["finishWorkout"]).tap()
 
+        // Only one set is ticked, so the app asks before ending the workout.
+        ready(app.buttons["Finish anyway"]).tap()
+
         // The summary sheet appears; Done closes it and the workout.
         let finish = app.buttons["finishWorkout"]
         ready(app.buttons["summaryDone"]).tap()

@@ -19,6 +19,11 @@ struct ActiveSession: Codable, Hashable {
     var guidance: [UUID: String] = [:]
     /// Rep-range display per exercise entry ID (e.g. "8–12").
     var repRanges: [UUID: String] = [:]
+    /// Entries whose last-set RIR the lifter has rated. Optional so drafts
+    /// saved before this field still load.
+    var ratedEntryIDs: Set<UUID>? = nil
+
+    func isRated(_ entryID: UUID) -> Bool { ratedEntryIDs?.contains(entryID) ?? false }
 }
 
 // MARK: - Store

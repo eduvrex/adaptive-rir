@@ -135,11 +135,13 @@ struct WorkoutDetailView: View {
                     Text("e1RM \(WeightFormat.string(e1rm))").font(.caption.weight(.semibold)).foregroundStyle(Theme.orange)
                 }
             }
+            // RIR is rated once per exercise, on the last set, so only that row shows it.
+            let lastSetID = entry.completedSets.last?.id
             ForEach(entry.completedSets) { set in
                 HStack {
                     Text("Set \(set.setNumber)").font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    Text("\(WeightFormat.string(set.weight)) \(unit.label) × \(set.reps) @ RIR \(set.rir)")
+                    Text("\(WeightFormat.string(set.weight)) \(unit.label) × \(set.reps)" + (set.id == lastSetID ? " @ RIR \(set.rir)" : ""))
                         .font(.caption.weight(.semibold)).monospacedDigit()
                 }
             }
