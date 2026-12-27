@@ -11,7 +11,7 @@ src_m, src_s, src_k, dst = sys.argv[-7], sys.argv[-6], sys.argv[-5], sys.argv[-4
 TARGET_M, TARGET_B, TARGET_K = int(sys.argv[-3]), int(sys.argv[-2]), int(sys.argv[-1])
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
-# ---- import both systems, remembering which objects belong to which -------------------------
+# Import both systems, remembering which objects belong to which
 bpy.ops.import_scene.fbx(filepath=src_m)
 muscle_objs = {o.name for o in bpy.data.objects if o.type == 'MESH'}
 bpy.ops.import_scene.fbx(filepath=src_s)
@@ -31,7 +31,7 @@ for o in bpy.data.objects:
     elif o.name in skin_objs and not DROP_K.search(o.name): meshes.append((o, 'skin'))
 print('kept', sum(1 for _, k in meshes if k == 'muscle'), 'muscles,', sum(1 for _, k in meshes if k == 'bone'), 'bones,', sum(1 for _, k in meshes if k == 'skin'), 'skin regions')
 
-# ---- bake every object to world space (before touching the hierarchy), decimated ------------
+# Bake every object to world space (before touching the hierarchy), decimated
 tri = lambda o: sum(len(p.vertices) - 2 for p in o.data.polygons)
 tot = {k: sum(tri(o) for o, kk in meshes if kk == k) for k in ('muscle', 'bone', 'skin')}
 ratio = {'muscle': TARGET_M / tot['muscle'], 'bone': TARGET_B / tot['bone'], 'skin': TARGET_K / max(tot['skin'], 1)}
@@ -166,7 +166,7 @@ for b in bones.values():
     b[0][2] -= lo[2]; b[1][2] -= lo[2]
 print('merged verts', len(V), 'tris', len(faces), '| skin verts', len(VK), 'tris', len(kfaces))
 
-# ---- skin weights ---------------------------------------------------------------------------
+# Skin weights
 LIMB = ('UpLeg', 'Leg', 'Foot', 'Arm', 'ForeArm', 'Hand', 'Fingers', 'Fingers2', 'Thumb')
 PRIMARY_M = [
     (r'of hand|pollicis|opponens|digiti minimi of hand|lumbrical|interosse|palmaris brevis', 'Hand'),
@@ -332,7 +332,7 @@ def transfer_weights(order, top, Vsrc, Vdst, k=8):
 korder, ktop = transfer_weights(order, top, V, VK)
 korder, ktop = smooth_weights(korder, ktop, kfaces, len(VK), rounds=3)
 
-# ---- build Blender mesh + armature ----------------------------------------------------------
+# Build Blender mesh + armature
 me = bpy.data.meshes.new('Figure')
 me.from_pydata([tuple(v) for v in V], [], faces)
 me.validate(clean_customdata=False)

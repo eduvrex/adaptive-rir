@@ -160,7 +160,7 @@
     return;
   }
 
-  // ---------- Body model (metres; y up; +z is the lifter's front) ----------
+  // Body model (metres; y up; +z is the lifter's front)
   const L = { shin: .43, thigh: .45, torso: .52, neck: .07, head: .105, upper: .30, fore: .27, hand: .10, foot: .26, shoulderW: .19, hipW: .11 };
   const PLATE = .225, BODY_KG = 80, BAR_KG = 60;
   const MASS = { head: .07, torso: .43, upper: .03, fore: .025, thigh: .10, shin: .06 };
@@ -352,7 +352,7 @@
     return J;
   }
 
-  // ---------- Scene ----------
+  // Scene
   const canvas = document.getElementById('view');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -383,7 +383,7 @@
   const benchMat = new THREE.MeshStandardMaterial({ color: 0x3a3f4a, roughness: .8 });
   const jointMat = new THREE.MeshBasicMaterial({});
 
-  // ---------- Avatar (Z-Anatomy muscular system, CC BY-SA 4.0, rigged + embedded below) ----------
+  // Avatar (Z-Anatomy muscular system, CC BY-SA 4.0, rigged + embedded below)
   // Every bone has an identity rest rotation, so a bone's local frame equals the world frame at bind.
   // We aim each bone at the direction our joint model produces and tint the skin by region.
   const avatar = { root: null, bones: {}, skin: null, overlay: null, regions: null, ready: false,
@@ -734,7 +734,7 @@
   applyTheme();
   loadAvatar();
 
-  // ---------- Orbit camera ----------
+  // Orbit camera
   const cam = { theta: .95, phi: 1.18, dist: 3.3, target: new THREE.Vector3(0, .95, 0) };
   const presets = { side: { theta: Math.PI / 2, phi: 1.4 }, front: { theta: 0, phi: 1.32 }, quarter: { theta: .95, phi: 1.18 }, back: { theta: Math.PI, phi: 1.32 } };
   window.__lab = { scene, avatar, solve, LIFTS, restDir, restHint, restWorldDir, cam, updateCamera: () => updateCamera(), state: () => state };
@@ -771,7 +771,7 @@
   new ResizeObserver(resize).observe(canvas);
   resize(); updateCamera();
 
-  // ---------- State & UI ----------
+  // State & UI
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const state = { lift: 'squat', playing: !reduced, speed: 1, phase: 0, last: performance.now(), barSpeed: 0, lastBar: null };
   const $ = id => document.getElementById(id);
@@ -817,7 +817,7 @@
   function clearPath() { pathPts.length = 0; pathCount = 0; pathGeo.setDrawRange(0, 0); }
   selectLift('squat');
 
-  // ---------- Frame ----------
+  // Frame
   const V = (x, p) => new THREE.Vector3(x, p.y, p.z);
   const skinColor = new THREE.Color(), tint = new THREE.Color();
   function frame(now) {
